@@ -16,6 +16,10 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
+    "@deck.gl/core": "^9.3.11",
+    "@deck.gl/extensions": "^9.3.11",
+    "@deck.gl/layers": "^9.3.11",
+    "@deck.gl/react": "^9.3.11",
     "@graphicle/shared-types": "*",
     "@storybook/addon-themes": "^10.5.6",
     "@supabase/supabase-js": "^2.112.0",
