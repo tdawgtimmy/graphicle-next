@@ -33,11 +33,35 @@ panning and selecting — docplot's `mode: 'zoom' | 'selection'` switch. That is
 interaction policy, and it belongs with the code that knows what a selection
 means.
 
-Gesture logic lives in `useCamera`, which any wrapper composes. It attaches its
-own non-passive `wheel` listener, because React registers `wheel`,
-`touchstart`, and `touchmove` as **passive** at the root container, which makes
-`preventDefault()` inside a React `onWheel` silently a no-op and lets the page
-scroll while the canvas zooms.
+Gesture logic lives in `useCamera`, which any wrapper composes. It is a thin
+wrapper over **d3-zoom** rather than hand-rolled input handling. The first
+version was hand-rolled and worked, but only for the case it was tested on:
+
+- Wheel deltas were treated as pixels. Firefox reports `deltaMode 1` (lines,
+  roughly 3 per notch rather than 100), which made zooming there about thirty
+  times too slow.
+- A macOS trackpad pinch arrives as ctrl+wheel with much smaller deltas;
+  d3 scales those by 10, and we did not.
+- There was no touch pinch and no `translateExtent`, so the content could be
+  panned off screen with no way back.
+
+d3-zoom also binds `wheel` non-passively, which matters because React registers
+`wheel`, `touchstart`, and `touchmove` as **passive** at the root container:
+`preventDefault()` inside a React `onWheel` is silently a no-op and the page
+scrolls while the canvas zooms.
+
+d3-zoom keeps its own transform on the DOM node (`__zoom`), which is a second
+writer of the kind rejected below. The hook owns reconciling the two in one
+place — gestures flow out through `setTransform`, and anything set from outside
+is pushed back into d3 — so callers still see a single source of truth. Two
+behaviours are configured away from d3's defaults: double-click-to-zoom is
+disabled (double-click belongs to the canvas), and one-finger touch is left to
+selection so that only a two-finger pinch reaches the camera.
+
+One behaviour deliberately changed in the swap: releasing space mid-drag now
+finishes the pan instead of cancelling it. d3 consults the modifier only when a
+gesture starts, which matches Figma — once you are panning, letting go does not
+drop you.
 
 ### Rejected: an imperative escape hatch for per-frame writes
 
@@ -79,7 +103,7 @@ adding**: a callback firing 120×/sec into React is the stale-prop problem
 climbing back in through the window. A live readout wants an external store.
 
 This does not violate the presentational boundary. Interpolating between two
-given camera values is rendering policy — *how* to get from A to B visually —
+given camera values is rendering policy — _how_ to get from A to B visually —
 not deciding where to go. CSS transitions live on the element, not in the state
 manager. Two things fall out in favour of it: Van Wijk needs the viewport size
 to convert transform↔view and the component is the only thing that has it
@@ -101,10 +125,10 @@ long move slews sideways at high magnification instead of pulling back.
 
 Use **Van Wijk & Nuij's smooth zooming and panning**, already implemented as
 `d3.interpolateZoom` in `d3-interpolate`. It solves for a path of constant
-*perceived* velocity, produces the "pull back, travel, drop in" arc for free,
+_perceived_ velocity, produces the "pull back, travel, drop in" arc for free,
 and exposes a recommended duration derived from the path length.
 
-It interpolates *views* — `[centerX, centerY, worldWidth]` — not transforms, so
+It interpolates _views_ — `[centerX, centerY, worldWidth]` — not transforms, so
 convert at the edges. With a viewport `W × H` in CSS pixels:
 
 ```
@@ -115,7 +139,7 @@ transform = { k: W / w, x: W / 2 - cx * k, y: H / 2 - cy * k }
 ### Zoom and pan are not separately tweenable
 
 Screen-space velocity is world velocity × `k`, so the perceptually correct path
-couples pan and zoom — that coupling *is* the algorithm. Springing `x`, `y`, and
+couples pan and zoom — that coupling _is_ the algorithm. Springing `x`, `y`, and
 `k` independently throws it away: the three face wildly different displacements
 (thousands of world units against a 0.5 zoom delta), settle at different times,
 and the content swims rather than the camera moving. At high zoom a long pan
@@ -129,7 +153,7 @@ them adds an axis whose only outcomes are wrong.
 ### Retargeting
 
 Springs rather than duration curves, because a spring is stateful: it carries
-position *and* velocity, so retargeting means continuing from the current
+position _and_ velocity, so retargeting means continuing from the current
 position at the current velocity rather than restarting. Inverting the easing
 function is the duration-curve workaround for the same problem and is strictly
 weaker — it recovers position continuity and only approximates velocity.
@@ -141,7 +165,7 @@ off-tangent component; that is imperceptible at small retarget angles, and
 Apple's additive model is the faithful alternative if it ever is not.
 
 This is the bug docplot has. `canvasMixin.js` stops the timer and restarts from
-`prevPoints` — the last *committed* layout, not the current interpolated
+`prevPoints` — the last _committed_ layout, not the current interpolated
 position — so a fast re-cluster visibly snaps.
 
 **Gestures cancel an in-flight tween rather than composing with it.** Blending a
@@ -165,14 +189,14 @@ the camera — one writer, component owns only intermediate frames.
 
 ### The caller owns node identity
 
-Mixing index *i* only means something if *i* is the same entity in both arrays.
-If nodes enter, exit, or get re-sorted, index *i* interpolates node 5 toward
+Mixing index _i_ only means something if _i_ is the same entity in both arrays.
+If nodes enter, exit, or get re-sorted, index _i_ interpolates node 5 toward
 where node 900 used to be. The component cannot fix this; it has no idea what a
 node is.
 
 docplot draws this boundary in the right place: `sparseJoin(prevPoints,
 nextPoints)` produces `{enter, update, exit}` in the store layer, and enter/exit
-are expressed *as coordinates* — entering nodes start at the bottom-right corner
+are expressed _as coordinates_ — entering nodes start at the bottom-right corner
 with radius 0, exiting nodes shrink to 0 and fly back to it. Keep that: the
 caller owns the join and encodes enter/exit into the `from` arrays. Radius 0 and
 alpha 0 are already expressible in the existing buffers, so the component stays
