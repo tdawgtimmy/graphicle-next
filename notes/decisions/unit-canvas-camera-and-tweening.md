@@ -150,6 +150,25 @@ velocity, one retarget point. Pure pan and pure zoom are degenerate Van Wijk
 paths and need no special case, so there is no API to expose here — separating
 them adds an axis whose only outcomes are wrong.
 
+### `duration` means settling time
+
+The spring's angular frequency is `4π / duration`, which is a calibration
+rather than a derivation. The natural reading — `2π / duration`, one period —
+undershoots badly, because a critically damped spring is still moving long
+after one period: `duration: 1` settled in 1.83s, and the ratio drifted with
+duration (2.23x at 0.25s, 1.68x at 2s) because the settle threshold was an
+absolute velocity cutoff rather than a dimensionless one.
+
+Both are fixed: velocity is compared scaled by duration, the integration
+substep is a fraction of the spring's own period rather than a fixed number of
+seconds, and the frequency constant was solved numerically for "settles in
+exactly `duration`" — giving 12.55, which is 4π to within a tenth of a percent.
+
+Worth recording _how_ that hid: the original tests asserted that the spring
+settles, that bounce overshoots, and that a longer duration takes longer. All
+three pass against a wide range of wrong constants. Behavioural assertions were
+not enough; the number needed pinning directly.
+
 ### Retargeting
 
 Springs rather than duration curves, because a spring is stateful: it carries
