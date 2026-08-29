@@ -10,11 +10,13 @@ import {
   UnitHullShape,
   UnitNodeState,
   type UnitCanvasColor,
+  type UnitCanvasLabel,
   type UnitCanvasTransform,
 } from "@/components/canvas/types";
 import {
   buildPickIndex,
   pickPoint,
+  pickRange,
   toLayout,
 } from "@/components/canvas/picking";
 import {
@@ -111,6 +113,19 @@ type UnitCanvasProps = Omit<React.ComponentProps<"div">, "children"> & {
    * *means* is the caller's; the canvas only answers where the pointer is.
    */
   onPick?: (index: number | null, event: React.PointerEvent) => void;
+  /**
+   * Every node whose center falls inside a dragged rectangle, reported once on
+   * release. Supplying this enables the brush; a drag shorter than a few pixels
+   * is treated as a click and reports nothing.
+   */
+  onPickRange?: (indices: Uint32Array) => void;
+  /**
+   * Cluster labels, drawn in an SVG layer over the canvas at a constant size
+   * on screen regardless of zoom.
+   */
+  labels?: readonly UnitCanvasLabel[];
+  /** Label size in CSS pixels. */
+  labelFontSize?: number;
   /**
    * Set false to suspend hit-testing — while a pan gesture owns the pointer,
    * for instance. Defaults to true.
@@ -240,6 +255,9 @@ function UnitCanvas({
   focusRingColor = FOCUS_RING_COLOR,
   hullColor = HULL_COLOR,
   onPick,
+  onPickRange,
+  labels,
+  labelFontSize = 10,
   pickingEnabled = true,
   onError,
   "aria-label": ariaLabel = "Unit visualization",
@@ -826,9 +844,20 @@ function UnitCanvas({
 
   const lastPickRef = React.useRef<number | null>(null);
   const onPickRef = React.useRef(onPick);
+  const onPickRangeRef = React.useRef(onPickRange);
   React.useEffect(() => {
     onPickRef.current = onPick;
-  }, [onPick]);
+    onPickRangeRef.current = onPickRange;
+  }, [onPick, onPickRange]);
+
+  // Brush rectangle in CSS pixels relative to the canvas, or null when idle.
+  const [brush, setBrush] = React.useState<{
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+  } | null>(null);
+  const brushingRef = React.useRef(false);
 
   const pointerToLayout = React.useCallback(
     (event: React.PointerEvent) => {
@@ -844,8 +873,24 @@ function UnitCanvas({
     [transform]
   );
 
+  const pointerToCanvas = React.useCallback((event: React.PointerEvent) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const bounds = canvas.getBoundingClientRect();
+    return [event.clientX - bounds.left, event.clientY - bounds.top] as const;
+  }, []);
+
   const handlePointerMove = React.useCallback(
     (event: React.PointerEvent<HTMLCanvasElement>) => {
+      if (brushingRef.current) {
+        const point = pointerToCanvas(event);
+        if (point) {
+          setBrush((previous) =>
+            previous ? { ...previous, x1: point[0], y1: point[1] } : previous
+          );
+        }
+        return;
+      }
       if (!pickingEnabled || !onPickRef.current) return;
       const point = pointerToLayout(event);
       if (!point) return;
@@ -855,8 +900,28 @@ function UnitCanvas({
       lastPickRef.current = hit;
       onPickRef.current(hit, event);
     },
-    [pickingEnabled, pickIndex, pointerToLayout]
+    [pickingEnabled, pickIndex, pointerToLayout, pointerToCanvas]
   );
+
+  const handlePointerUp = React.useCallback(() => {
+    if (!brushingRef.current) return;
+    brushingRef.current = false;
+    const rect = brush;
+    setBrush(null);
+    // Pointer capture releases itself on pointerup and pointercancel, so
+    // there is nothing to undo here.
+    if (!rect) return;
+
+    // A drag this short is a click, not a brush.
+    if (Math.abs(rect.x1 - rect.x0) < 3 && Math.abs(rect.y1 - rect.y0) < 3) {
+      return;
+    }
+    const start = toLayout(transform, rect.x0, rect.y0);
+    const end = toLayout(transform, rect.x1, rect.y1);
+    onPickRangeRef.current?.(
+      pickRange(pickIndex, start[0], start[1], end[0], end[1])
+    );
+  }, [brush, pickIndex, transform]);
 
   const handlePointerLeave = React.useCallback(
     (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -877,8 +942,22 @@ function UnitCanvas({
         lastPickRef.current = hit;
         onPickRef.current(hit, event);
       }
+
+      if (onPickRangeRef.current && event.button === 0) {
+        const canvasPoint = pointerToCanvas(event);
+        if (canvasPoint) {
+          brushingRef.current = true;
+          setBrush({
+            x0: canvasPoint[0],
+            y0: canvasPoint[1],
+            x1: canvasPoint[0],
+            y1: canvasPoint[1],
+          });
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+      }
     },
-    [pickingEnabled, pickIndex, pointerToLayout]
+    [pickingEnabled, pickIndex, pointerToLayout, pointerToCanvas]
   );
 
   return (
@@ -896,7 +975,43 @@ function UnitCanvas({
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
       />
+      {/*
+        Labels and the brush rectangle stay in SVG over the regl canvas — the
+        hybrid stack the ADR calls for. `pointer-events: none` keeps the canvas
+        underneath receiving everything.
+      */}
+      <svg
+        className="pointer-events-none absolute inset-0 h-full w-full text-muted-foreground"
+        aria-hidden="true"
+      >
+        {labels?.map((label, i) => (
+          <text
+            key={`${label.text}-${i}`}
+            x={label.x * transform.k + transform.x}
+            y={label.y * transform.k + transform.y}
+            textAnchor="middle"
+            dominantBaseline="hanging"
+            fontSize={labelFontSize}
+            fill="currentColor"
+          >
+            {label.text}
+          </text>
+        ))}
+        {brush ? (
+          <rect
+            x={Math.min(brush.x0, brush.x1)}
+            y={Math.min(brush.y0, brush.y1)}
+            width={Math.abs(brush.x1 - brush.x0)}
+            height={Math.abs(brush.y1 - brush.y0)}
+            fill="none"
+            stroke="currentColor"
+            strokeDasharray="2 2"
+          />
+        ) : null}
+      </svg>
       {failed ? (
         <p className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted-foreground">
           This visualization needs WebGL, which is unavailable in this browser.
@@ -907,4 +1022,9 @@ function UnitCanvas({
 }
 
 export { UnitCanvas, UnitNodeState, UnitHullShape };
-export type { UnitCanvasProps, UnitCanvasTransform, UnitCanvasColor };
+export type {
+  UnitCanvasProps,
+  UnitCanvasTransform,
+  UnitCanvasColor,
+  UnitCanvasLabel,
+};

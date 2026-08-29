@@ -145,6 +145,13 @@ function mockStates(nodeCount: number) {
 const NODE_COUNT = 12000;
 const base = mockUnits(NODE_COUNT, 6);
 
+/** One label under each cluster hull, the way docplot's layoutLabels places them. */
+const clusterLabels = Array.from({ length: base.clusterCount }, (_, c) => ({
+  x: base.hullPositions[c * 2],
+  y: base.hullPositions[c * 2 + 1] + base.hullSizes[c * 2 + 1] / 2 + 6,
+  text: `Cluster ${c + 1} (${base.perCluster})`,
+}));
+
 /** Puts the focused node (mockUnits places it at 190, 505) on screen at 8x. */
 const FOCUSED_NODE_CAMERA: UnitCanvasTransform = {
   x: 623 - 190 * 8,
@@ -346,4 +353,48 @@ function PickableUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
 /** Hover to focus a node. Hold space to pan, which suspends picking. */
 export const Picking: Story = {
   render: (args) => <PickableUnitCanvas {...args} />,
+};
+
+/**
+ * The SVG layer: cluster labels that hold a constant size on screen, and a
+ * dashed brush rectangle. Drag to select by region — the quadtree answers the
+ * range query, and the story decides what the selection means.
+ */
+function BrushableUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
+  const { transform, panReady, containerProps } = useCamera();
+  const [states, setStates] = React.useState(() => new Uint8Array(NODE_COUNT));
+  const [count, setCount] = React.useState(0);
+
+  const handlePickRange = React.useCallback((indices: Uint32Array) => {
+    setStates(() => {
+      const next = new Uint8Array(NODE_COUNT);
+      for (const index of indices) next[index] = UnitNodeState.selected;
+      return next;
+    });
+    setCount(indices.length);
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div
+        {...containerProps}
+        className="h-[600px] w-full rounded-lg border bg-background"
+      >
+        <UnitCanvas
+          {...props}
+          transform={transform}
+          states={states}
+          labels={clusterLabels}
+          pickingEnabled={!panReady}
+          onPickRange={handlePickRange}
+        />
+      </div>
+      <p className="text-sm text-muted-foreground">Selected: {count} nodes</p>
+    </div>
+  );
+}
+
+/** Drag to brush a region. Hold space to pan instead. */
+export const LabelsAndBrush: Story = {
+  render: (args) => <BrushableUnitCanvas {...args} />,
 };

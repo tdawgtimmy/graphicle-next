@@ -38,6 +38,20 @@ type UnitCanvasTransform = {
   k: number;
 };
 
+/**
+ * A cluster label, positioned in layout space.
+ *
+ * Only clusters are ever labelled, never individual nodes, so these stay in the
+ * DOM permanently rather than becoming a future SDF text pass — there are tens
+ * of them, not thousands. Working out placement is layout work and belongs to
+ * the caller, matching docplot's `layoutLabels`.
+ */
+type UnitCanvasLabel = {
+  x: number;
+  y: number;
+  text: string;
+};
+
 /** An RGBA colour, each channel 0–255 — the same convention as `colors`. */
 type UnitCanvasColor = readonly [number, number, number, number];
 
@@ -62,4 +76,4 @@ const NODE_DEPTH: readonly [number, number, number, number] = [
 const HULL_DEPTH = 0.95;
 
 export { UnitNodeState, UnitHullShape, EDGE_DEPTH, NODE_DEPTH, HULL_DEPTH };
-export type { UnitCanvasTransform, UnitCanvasColor };
+export type { UnitCanvasTransform, UnitCanvasColor, UnitCanvasLabel };
