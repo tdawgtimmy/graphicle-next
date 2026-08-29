@@ -7,7 +7,7 @@
 **Spec:** `notes/specs/scented-slider.md`
 **Reference:** Heer, J., et al. "Scented Widgets: Improving Navigation Cues
 with Embedded Visualizations."
-**Related:** `notes/scented-combobox.md`
+**Related:** `notes/decisions/scented-combobox.md`
 
 ## Goal
 
@@ -97,7 +97,7 @@ simply the most legible arrangement: it needs no legend and no interaction to
 explain itself.
 
 This is the same "global and fixed" principle recorded in
-`notes/scented-combobox.md` — the reference distribution is never rescaled
+`notes/decisions/scented-combobox.md` — the reference distribution is never rescaled
 against the current selection.
 
 ## Partial bars come from the data, not the geometry
