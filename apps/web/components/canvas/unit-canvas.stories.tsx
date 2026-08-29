@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { useCamera } from "@/components/canvas/use-camera";
 import {
   UnitCanvas,
+  UnitHullShape,
   UnitNodeState,
   type UnitCanvasTransform,
 } from "@/components/canvas/unit-canvas";
@@ -66,7 +67,66 @@ function mockUnits(nodeCount: number, clusterCount: number) {
     colors[i * 4 + 3] = 255;
   }
 
-  return { positions, radii, colors };
+  const hullPositions = new Float32Array(clusterCount * 2);
+  const hullSizes = new Float32Array(clusterCount * 2);
+  const hullShapes = new Uint8Array(clusterCount);
+  for (let c = 0; c < clusterCount; c += 1) {
+    hullPositions[c * 2] = 40 + (c % columns) * cellWidth + cellWidth / 2;
+    hullPositions[c * 2 + 1] =
+      40 + Math.floor(c / columns) * cellHeight + cellHeight / 2;
+    // Alternate shapes so both branches of the hull shader are exercised.
+    const grid = c % 2 === 1;
+    hullShapes[c] = grid ? UnitHullShape.rect : UnitHullShape.circle;
+    // A circle sets width and height to its diameter.
+    hullSizes[c * 2] = (clusterRadius + 14) * 2;
+    hullSizes[c * 2 + 1] = (clusterRadius + 14) * 2;
+  }
+
+  return {
+    positions,
+    radii,
+    colors,
+    hullPositions,
+    hullSizes,
+    hullShapes,
+    clusterCount,
+    perCluster,
+  };
+}
+
+/**
+ * Mock topology: a sparse ring plus a few chords inside each cluster, so edges
+ * are visible without burying the nodes.
+ */
+function mockEdges(nodeCount: number, clusterCount: number) {
+  const perCluster = Math.ceil(nodeCount / clusterCount);
+  const sources: number[] = [];
+  const targets: number[] = [];
+  const weights: number[] = [];
+
+  let seed = 0x9e3779b;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) % 0xffffffff;
+    return seed / 0xffffffff;
+  };
+
+  for (let i = 0; i < nodeCount; i += 1) {
+    const cluster = Math.floor(i / perCluster);
+    // Only every eighth node starts an edge, or the discs turn solid.
+    if (i % 8 !== 0) continue;
+    const chord = cluster * perCluster + Math.floor(random() * perCluster);
+    if (chord >= nodeCount || chord === i) continue;
+    sources.push(i);
+    targets.push(chord);
+    weights.push(random());
+  }
+
+  const edges = new Uint32Array(sources.length * 2);
+  for (let e = 0; e < sources.length; e += 1) {
+    edges[e * 2] = sources[e];
+    edges[e * 2 + 1] = targets[e];
+  }
+  return { edges, edgeWeights: new Float32Array(weights) };
 }
 
 /** Marks a scattering of nodes selected, linked, and focused. */
@@ -130,6 +190,17 @@ const meta = {
     colors: { control: false },
     states: { control: false },
     transform: { control: false },
+    edges: { control: false },
+    edgeWeights: { control: false },
+    edgeStates: { control: false },
+    hullPositions: { control: false },
+    hullSizes: { control: false },
+    hullShapes: { control: false },
+    // RGBA tuples, not the CSS colour strings the controls addon assumes from
+    // the prop name.
+    selectedColor: { control: false },
+    focusRingColor: { control: false },
+    hullColor: { control: false },
     count: {
       control: { type: "range", min: 0, max: NODE_COUNT, step: 100 },
     },
@@ -188,4 +259,38 @@ export const Dense: Story = {
     const dense = mockUnits(150000, 8);
     return { ...dense, states: mockStates(150000) };
   })(),
+};
+
+/**
+ * Edges as instanced line quads, each a gradient between its endpoints'
+ * colours, with width driven by weight. They draw beneath the nodes and fade
+ * hard when anything is highlighted, matching docplot's plain-link treatment.
+ */
+export const WithEdges: Story = {
+  args: {
+    ...mockEdges(NODE_COUNT, 6),
+  },
+};
+
+/**
+ * Cluster hulls behind everything — circles and rectangles from one draw call,
+ * matching docplot's `ctx.arc` and `ctx.fillRect` cluster masks.
+ */
+export const WithHulls: Story = {
+  args: {
+    hullPositions: base.hullPositions,
+    hullSizes: base.hullSizes,
+    hullShapes: base.hullShapes,
+  },
+};
+
+/** Hulls, edges, nodes, and states together — the full render stack. */
+export const FullStack: Story = {
+  args: {
+    ...mockEdges(NODE_COUNT, 6),
+    hullPositions: base.hullPositions,
+    hullSizes: base.hullSizes,
+    hullShapes: base.hullShapes,
+    states: mockStates(NODE_COUNT),
+  },
 };

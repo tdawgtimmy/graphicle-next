@@ -3,42 +3,24 @@
 import * as React from "react";
 import createREGL from "regl";
 
+import {
+  EDGE_DEPTH,
+  HULL_DEPTH,
+  NODE_DEPTH,
+  UnitHullShape,
+  UnitNodeState,
+  type UnitCanvasColor,
+  type UnitCanvasTransform,
+} from "@/components/canvas/types";
+import {
+  EDGE_FRAGMENT_SHADER,
+  EDGE_VERTEX_SHADER,
+  HULL_FRAGMENT_SHADER,
+  HULL_VERTEX_SHADER,
+  NODE_FRAGMENT_SHADER,
+  NODE_VERTEX_SHADER,
+} from "@/components/canvas/shaders";
 import { cn } from "@/lib/utils";
-
-/**
- * Per-node render state, as bit flags packed into one `Uint8`.
- *
- * These collapse docplot's four separate `bitVector` layers (brushed/focused,
- * selected, linked, plain) into the single node-indexed attribute described in
- * `notes/decisions/unit-canvas.md`. Deriving the flags — deciding what is
- * selected or linked — belongs to the caller; the canvas only draws them.
- *
- * They combine: a node that is both `focused` and `selected` draws with the
- * focus ring *and* the selected fill.
- */
-const UnitNodeState = {
-  /** Nothing applies — the node draws in its own colour. */
-  plain: 0,
-  /** Part of the current selection. Draws in `selectedColor`. */
-  selected: 1,
-  /** Connected to the selection. Draws in its own colour, above `selected`. */
-  linked: 2,
-  /** Hovered or otherwise brought forward. Gains a ring and a minimum radius. */
-  focused: 4,
-} as const;
-
-/**
- * Camera transform, in the shape `d3-zoom` produces: layout coordinates map to
- * CSS pixels as `pixel = point * k + [x, y]`.
- */
-type UnitCanvasTransform = {
-  x: number;
-  y: number;
-  k: number;
-};
-
-/** An RGBA colour, each channel 0–255 — the same convention as `colors`. */
-type UnitCanvasColor = readonly [number, number, number, number];
 
 type UnitCanvasProps = Omit<React.ComponentProps<"div">, "children"> & {
   /**
@@ -61,6 +43,39 @@ type UnitCanvasProps = Omit<React.ComponentProps<"div">, "children"> & {
    * with only a prefix in use.
    */
   count?: number;
+
+  /**
+   * Edge endpoints as node indices, interleaved `[source0, target0, …]`, so
+   * `length` is `2E`. Edges are drawn beneath nodes, coloured as a gradient
+   * between their endpoints' colours. An edge naming an index at or beyond the
+   * node count is skipped.
+   */
+  edges?: Uint32Array;
+  /**
+   * Edge weights in `0…1`, one per edge. Drives stroke width over docplot's
+   * range of 1–4 layout units. Defaults to 0 (the thinnest stroke).
+   */
+  edgeWeights?: Float32Array;
+  /** Per-edge `UnitNodeState` flags, one per edge. */
+  edgeStates?: Uint8Array;
+  /** How many edges to draw. Clamped to what the buffers hold, like `count`. */
+  edgeCount?: number;
+
+  /**
+   * Cluster hull centers in layout space, interleaved, so `length` is `2H`.
+   * Hulls are filled shapes drawn behind everything, masking what they contain.
+   */
+  hullPositions?: Float32Array;
+  /**
+   * Hull full width and height in layout units, interleaved, so `length` is
+   * `2H`. A circular hull sets both to its diameter.
+   */
+  hullSizes?: Float32Array;
+  /** Per-hull `UnitHullShape`, one per hull. Defaults to all circles. */
+  hullShapes?: Uint8Array;
+  /** How many hulls to draw. Clamped to what the buffers hold. */
+  hullCount?: number;
+
   /** Camera transform. Defaults to the identity (layout units are CSS pixels). */
   transform?: UnitCanvasTransform;
   /**
@@ -70,22 +85,30 @@ type UnitCanvasProps = Omit<React.ComponentProps<"div">, "children"> & {
   revision?: number;
   /** Overrides `window.devicePixelRatio` for the backing framebuffer. */
   pixelRatio?: number;
-  /** Fill for nodes flagged `selected`. */
+  /** Fill for nodes and edges flagged `selected`. */
   selectedColor?: UnitCanvasColor;
   /** Ring drawn around nodes flagged `focused`. */
   focusRingColor?: UnitCanvasColor;
+  /** Fill for cluster hulls. */
+  hullColor?: UnitCanvasColor;
   /** Called if a WebGL context could not be created, or regl failed to start. */
   onError?: (error: unknown) => void;
 };
 
-/** Fill for selected nodes — docplot's `SELECTED_FILL`. */
+/** Fill for selected elements — docplot's `SELECTED_FILL`. */
 const SELECTED_COLOR: UnitCanvasColor = [0x19, 0x88, 0xff, 0xff];
 /** Ring around focused nodes — docplot strokes these white. */
 const FOCUS_RING_COLOR: UnitCanvasColor = [0xff, 0xff, 0xff, 0xff];
-/** Opacity of plain nodes when nothing else is highlighted. */
-const PLAIN_ALPHA = 0.9;
-/** Opacity of plain nodes once anything is selected, linked, or focused. */
-const DIMMED_ALPHA = 0.35;
+/** Cluster hull fill — docplot fills these black at 0.65. */
+const HULL_COLOR: UnitCanvasColor = [0, 0, 0, 0.65 * 255];
+
+/** Opacity of plain nodes when nothing else is highlighted, and once it is. */
+const NODE_PLAIN_ALPHA = 0.9;
+const NODE_DIMMED_ALPHA = 0.35;
+/** The same, for edges. docplot fades plain edges much harder than nodes. */
+const EDGE_PLAIN_ALPHA = 0.35;
+const EDGE_DIMMED_ALPHA = 0.05;
+
 /** Focused nodes never draw smaller than this, in CSS pixels. */
 const FOCUS_MIN_RADIUS = 8;
 /** Focus ring thickness, in CSS pixels. */
@@ -95,124 +118,54 @@ const IDENTITY_TRANSFORM: UnitCanvasTransform = { x: 0, y: 0, k: 1 };
 
 /** Unit quad corners, drawn as a triangle strip. */
 const QUAD_CORNERS = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
-
-const VERTEX_SHADER = `
-precision highp float;
-
-attribute vec2 corner;
-attribute vec2 position;
-attribute float radius;
-attribute vec4 color;
-attribute float state;
-
-uniform vec2 resolution;
-uniform vec3 camera;
-uniform vec4 selectedColor;
-uniform float plainAlpha;
-uniform float focusMinRadius;
-uniform float focusRingWidth;
-
-varying vec4 vColor;
-varying vec2 vOffset;
-varying float vFillRadius;
-varying float vRingOuter;
-
-void main() {
-  float k = camera.z;
-
-  // WebGL1 has no integer bitwise ops, so unpack the state byte arithmetically.
-  float selected = mod(state, 2.0);
-  float linked = mod(floor(state / 2.0), 2.0);
-  float focused = mod(floor(state / 4.0), 2.0);
-
-  // Bucket precedence matches docplot's splitPoints (focused > selected >
-  // linked > plain). The bucket index doubles as paint order, which is the
-  // order docplot draws those buckets in (plain, selected, linked, focused).
-  float bucket = focused > 0.5
-    ? 3.0
-    : (selected > 0.5 ? 1.0 : (linked > 0.5 ? 2.0 : 0.0));
-
-  float fillRadius = radius * k;
-  float ringOuter = 0.0;
-  if (focused > 0.5) {
-    fillRadius = max(focusMinRadius, fillRadius);
-    // docplot strokes focused points at lineWidth max(3 / k, 1) in layout
-    // units, centered on the circle, so half the stroke shows outside the fill.
-    ringOuter = max(focusRingWidth, k) * 0.5;
-  }
-
-  vec4 fill = selected > 0.5 ? selectedColor : color;
-  vColor = vec4(fill.rgb, fill.a * (bucket > 0.5 ? 1.0 : plainAlpha));
-  vFillRadius = fillRadius;
-  vRingOuter = ringOuter;
-
-  // 1.5px of slack keeps the antialiased edge inside the quad.
-  vOffset = corner * (fillRadius + ringOuter + 1.5);
-
-  vec2 pixel = position * k + camera.xy + vOffset;
-  vec2 clip = vec2(
-    (pixel.x / resolution.x) * 2.0 - 1.0,
-    1.0 - (pixel.y / resolution.y) * 2.0
-  );
-
-  // Layering is done with depth rather than four CPU-partitioned passes: a
-  // nearer bucket wins the depth test, so a focused node is never painted over
-  // by a plain one whatever order the instances arrive in.
-  gl_Position = vec4(clip, 0.9 - bucket * 0.2, 1.0);
-}
-`;
-
-const FRAGMENT_SHADER = `
-precision highp float;
-
-uniform vec4 focusRingColor;
-uniform float feather;
-
-varying vec4 vColor;
-varying vec2 vOffset;
-varying float vFillRadius;
-varying float vRingOuter;
-
-void main() {
-  float d = length(vOffset);
-  float outer = vFillRadius + vRingOuter;
-
-  float fill = 1.0 - smoothstep(vFillRadius - feather, vFillRadius + feather, d);
-  float coverage = 1.0 - smoothstep(outer - feather, outer + feather, d);
-
-  // Outside the fill but inside the ring is ring colour; with no ring,
-  // ringOuter is 0, the annulus is empty, and the fill keeps its own colour.
-  vec4 base = mix(vColor, focusRingColor, step(0.001, vRingOuter) * (1.0 - fill));
-
-  float alpha = base.a * coverage;
-  // Discarding rather than writing a transparent fragment keeps the quad's
-  // empty corners out of the depth buffer.
-  if (alpha < 0.002) discard;
-
-  // Premultiplied, to match the blend func and the canvas' own compositing.
-  gl_FragColor = vec4(base.rgb * alpha, alpha);
-}
-`;
+/** Edge quad: x picks the endpoint, y is the perpendicular offset. */
+const EDGE_CORNERS = new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]);
 
 type Regl = ReturnType<typeof createREGL>;
 type ReglBuffer = ReturnType<Regl["buffer"]>;
 
-type DrawProps = {
+type SharedDrawProps = {
   instances: number;
   resolution: [number, number];
   camera: [number, number, number];
-  plainAlpha: number;
-  selectedColor: [number, number, number, number];
-  focusRingColor: [number, number, number, number];
   feather: number;
 };
 
+type NodeDrawProps = SharedDrawProps & {
+  plainAlpha: number;
+  selectedColor: [number, number, number, number];
+  focusRingColor: [number, number, number, number];
+};
+
+type EdgeDrawProps = SharedDrawProps & {
+  plainAlpha: number;
+  selectedColor: [number, number, number, number];
+};
+
+type HullDrawProps = SharedDrawProps & {
+  hullColor: [number, number, number, number];
+};
+
 type Buffers = {
-  corner: ReglBuffer;
+  quadCorner: ReglBuffer;
+  edgeCorner: ReglBuffer;
   position: ReglBuffer;
   radius: ReglBuffer;
   color: ReglBuffer;
   state: ReglBuffer;
+  edgeEndpoints: ReglBuffer;
+  edgeColors: ReglBuffer;
+  edgeWeight: ReglBuffer;
+  edgeState: ReglBuffer;
+  hullPosition: ReglBuffer;
+  hullSize: ReglBuffer;
+  hullShape: ReglBuffer;
+};
+
+type Commands = {
+  node: (props: NodeDrawProps) => void;
+  edge: (props: EdgeDrawProps) => void;
+  hull: (props: HullDrawProps) => void;
 };
 
 /** 0–255 RGBA to the 0–1 vec4 the shaders want. */
@@ -220,13 +173,22 @@ function toVec4(color: UnitCanvasColor): [number, number, number, number] {
   return [color[0] / 255, color[1] / 255, color[2] / 255, color[3] / 255];
 }
 
+/** True if anything is selected, linked, or focused. */
+function hasHighlight(states: Uint8Array | undefined, count: number): boolean {
+  if (!states) return false;
+  for (let i = 0; i < count; i += 1) {
+    if (states[i] !== UnitNodeState.plain) return true;
+  }
+  return false;
+}
+
 /**
- * Renders unit nodes with regl.
+ * Renders unit nodes, edges, and cluster hulls with regl.
  *
  * This is a presentational component (see
  * `notes/adr/0001-adopt-regl-for-webgl-rendering.md`): it takes already-computed
- * typed arrays and a camera transform, and issues one instanced draw call. It
- * does not fetch data, run layout, or derive selection state.
+ * typed arrays and a camera transform, and issues one instanced draw call per
+ * kind. It does not fetch data, run layout, or derive selection state.
  *
  * Typed-array props are compared by reference. Pass a new array when the
  * contents change, or bump `revision` if you mutate one in place.
@@ -238,11 +200,20 @@ function UnitCanvas({
   colors,
   states,
   count,
+  edges,
+  edgeWeights,
+  edgeStates,
+  edgeCount,
+  hullPositions,
+  hullSizes,
+  hullShapes,
+  hullCount,
   transform = IDENTITY_TRANSFORM,
   revision = 0,
   pixelRatio,
   selectedColor = SELECTED_COLOR,
   focusRingColor = FOCUS_RING_COLOR,
+  hullColor = HULL_COLOR,
   onError,
   "aria-label": ariaLabel = "Unit visualization",
   ...props
@@ -252,15 +223,19 @@ function UnitCanvas({
 
   const reglRef = React.useRef<Regl | null>(null);
   const buffersRef = React.useRef<Buffers | null>(null);
-  const drawRef = React.useRef<((props: DrawProps) => void) | null>(null);
+  const commandsRef = React.useRef<Commands | null>(null);
   const frameRef = React.useRef<number | null>(null);
   const sizeRef = React.useRef({ width: 0, height: 0, pixelRatio: 1 });
-  const drawPropsRef = React.useRef<Omit<DrawProps, "resolution" | "feather">>({
-    instances: 0,
-    camera: [0, 0, 1],
-    plainAlpha: PLAIN_ALPHA,
+  const drawStateRef = React.useRef({
+    nodes: 0,
+    edges: 0,
+    hulls: 0,
+    camera: [0, 0, 1] as [number, number, number],
+    nodePlainAlpha: NODE_PLAIN_ALPHA,
+    edgePlainAlpha: EDGE_PLAIN_ALPHA,
     selectedColor: toVec4(SELECTED_COLOR),
     focusRingColor: toVec4(FOCUS_RING_COLOR),
+    hullColor: toVec4(HULL_COLOR),
   });
 
   // Bumped on context restore to tear the regl instance down and rebuild it.
@@ -283,43 +258,140 @@ function UnitCanvas({
     )
   );
 
-  // The attribute is always bound, so stand in for an absent `states` prop
-  // rather than branching the draw command on it.
+  const drawnEdgeCount = edges
+    ? Math.max(
+        0,
+        Math.min(
+          edgeCount ?? edges.length >> 1,
+          edges.length >> 1,
+          edgeWeights ? edgeWeights.length : Number.POSITIVE_INFINITY,
+          edgeStates ? edgeStates.length : Number.POSITIVE_INFINITY
+        )
+      )
+    : 0;
+
+  const drawnHullCount = hullPositions
+    ? Math.max(
+        0,
+        Math.min(
+          hullCount ?? hullPositions.length >> 1,
+          hullPositions.length >> 1,
+          hullSizes ? hullSizes.length >> 1 : 0,
+          hullShapes ? hullShapes.length : Number.POSITIVE_INFINITY
+        )
+      )
+    : 0;
+
+  // These attributes are always bound, so stand in for absent props rather than
+  // branching the draw commands on them.
   const stateData = React.useMemo(
     () => states ?? new Uint8Array(nodeCount),
     [states, nodeCount]
   );
+  const edgeStateData = React.useMemo(
+    () => edgeStates ?? new Uint8Array(drawnEdgeCount),
+    [edgeStates, drawnEdgeCount]
+  );
+  const edgeWeightData = React.useMemo(
+    () => edgeWeights ?? new Float32Array(drawnEdgeCount),
+    [edgeWeights, drawnEdgeCount]
+  );
+  const hullShapeData = React.useMemo(
+    () => hullShapes ?? new Uint8Array(drawnHullCount),
+    [hullShapes, drawnHullCount]
+  );
 
-  // docplot dims the plain layer whenever anything else stands out
+  /**
+   * Edge endpoints are resolved on the CPU, because a vertex attribute cannot
+   * index into another buffer. Interleaved as `[sx, sy, tx, ty]` and
+   * `[sr, sg, sb, sa, tr, tg, tb, ta]` so each pair binds twice off one buffer
+   * with a stride, instead of four separate uploads.
+   *
+   * This is why edges are suppressed during a position tween
+   * (`notes/decisions/unit-canvas-camera-and-tweening.md`): rebuilding these
+   * every frame would undo the point of mixing positions on the GPU.
+   */
+  const edgeGeometry = React.useMemo(() => {
+    const endpoints = new Float32Array(drawnEdgeCount * 4);
+    const endColors = new Uint8Array(drawnEdgeCount * 8);
+    if (!edges) return { endpoints, endColors };
+
+    for (let e = 0; e < drawnEdgeCount; e += 1) {
+      const source = edges[e * 2];
+      const target = edges[e * 2 + 1];
+      // Dangling edges collapse to a zero-length, zero-alpha stroke, which the
+      // fragment shader discards. docplot's splitLinks drops them the same way.
+      if (source >= nodeCount || target >= nodeCount) continue;
+
+      endpoints[e * 4] = positions[source * 2];
+      endpoints[e * 4 + 1] = positions[source * 2 + 1];
+      endpoints[e * 4 + 2] = positions[target * 2];
+      endpoints[e * 4 + 3] = positions[target * 2 + 1];
+
+      for (let c = 0; c < 4; c += 1) {
+        endColors[e * 8 + c] = colors[source * 4 + c];
+        endColors[e * 8 + 4 + c] = colors[target * 4 + c];
+      }
+    }
+    return { endpoints, endColors };
+    // `revision` covers in-place mutation of the same arrays.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edges, positions, colors, drawnEdgeCount, nodeCount, revision]);
+
+  // docplot dims the plain layers whenever anything else stands out
   // (`haveMods`). It is a pure function of what is being drawn, so it is
   // derived here rather than asked of the caller.
-  const plainAlpha = React.useMemo(() => {
-    for (let i = 0; i < nodeCount; i += 1) {
-      if (stateData[i] !== UnitNodeState.plain) return DIMMED_ALPHA;
-    }
-    return PLAIN_ALPHA;
-    // `revision` covers in-place mutation of the same array.
+  const dimmed = React.useMemo(
+    () =>
+      hasHighlight(states, nodeCount) ||
+      hasHighlight(edgeStates, drawnEdgeCount),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stateData, nodeCount, revision]);
+    [states, nodeCount, edgeStates, drawnEdgeCount, revision]
+  );
 
   const draw = React.useCallback(() => {
     const regl = reglRef.current;
-    const drawNodes = drawRef.current;
+    const commands = commandsRef.current;
     const { width, height } = sizeRef.current;
-    if (!regl || !drawNodes || width === 0 || height === 0) return;
+    if (!regl || !commands || width === 0 || height === 0) return;
 
     // We own canvas sizing, so poll to let regl pick the new drawing buffer up.
     regl.poll();
     regl.clear({ color: [0, 0, 0, 0], depth: 1 });
 
-    const params = drawPropsRef.current;
-    if (params.instances === 0) return;
-
-    drawNodes({
-      ...params,
-      resolution: [width, height],
+    const state = drawStateRef.current;
+    const shared = {
+      resolution: [width, height] as [number, number],
+      camera: state.camera,
       feather: 1 / sizeRef.current.pixelRatio,
-    });
+    };
+
+    // Back to front. Depth keeps the layers correct within each call, but
+    // across calls the order still decides what blends over what.
+    if (state.hulls > 0) {
+      commands.hull({
+        ...shared,
+        instances: state.hulls,
+        hullColor: state.hullColor,
+      });
+    }
+    if (state.edges > 0) {
+      commands.edge({
+        ...shared,
+        instances: state.edges,
+        plainAlpha: state.edgePlainAlpha,
+        selectedColor: state.selectedColor,
+      });
+    }
+    if (state.nodes > 0) {
+      commands.node({
+        ...shared,
+        instances: state.nodes,
+        plainAlpha: state.nodePlainAlpha,
+        selectedColor: state.selectedColor,
+        focusRingColor: state.focusRingColor,
+      });
+    }
   }, []);
 
   const scheduleDraw = React.useCallback(() => {
@@ -330,7 +402,7 @@ function UnitCanvas({
     });
   }, [draw]);
 
-  // Create the regl context, its buffers, and the draw command.
+  // Create the regl context, its buffers, and the draw commands.
   React.useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -354,35 +426,53 @@ function UnitCanvas({
     // regl bakes an attribute's GL type into the compiled command from the
     // buffer's dtype at creation time, so the buffers are typed up front and
     // every attribute names its type explicitly.
+    const dynamic = (type: "float" | "uint8") =>
+      regl.buffer({ type, usage: "dynamic" as const, length: 0 });
+
     const buffers: Buffers = {
-      corner: regl.buffer({ data: QUAD_CORNERS, type: "float" }),
-      position: regl.buffer({ type: "float", usage: "dynamic", length: 0 }),
-      radius: regl.buffer({ type: "float", usage: "dynamic", length: 0 }),
-      color: regl.buffer({ type: "uint8", usage: "dynamic", length: 0 }),
-      state: regl.buffer({ type: "uint8", usage: "dynamic", length: 0 }),
+      quadCorner: regl.buffer({ data: QUAD_CORNERS, type: "float" }),
+      edgeCorner: regl.buffer({ data: EDGE_CORNERS, type: "float" }),
+      position: dynamic("float"),
+      radius: dynamic("float"),
+      color: dynamic("uint8"),
+      state: dynamic("uint8"),
+      edgeEndpoints: dynamic("float"),
+      edgeColors: dynamic("uint8"),
+      edgeWeight: dynamic("float"),
+      edgeState: dynamic("uint8"),
+      hullPosition: dynamic("float"),
+      hullSize: dynamic("float"),
+      hullShape: dynamic("uint8"),
     };
 
-    const drawNodes = regl<
-      Record<string, unknown>,
-      Record<string, unknown>,
-      DrawProps
-    >({
-      vert: VERTEX_SHADER,
-      frag: FRAGMENT_SHADER,
+    const shared = {
+      primitive: "triangle strip" as const,
+      count: 4,
+      depth: { enable: true, mask: true, func: "lequal" as const },
+      blend: {
+        enable: true,
+        func: {
+          srcRGB: "one" as const,
+          srcAlpha: "one" as const,
+          dstRGB: "one minus src alpha" as const,
+          dstAlpha: "one minus src alpha" as const,
+        },
+      },
+    };
+
+    const node = regl<object, object, NodeDrawProps>({
+      ...shared,
+      vert: NODE_VERTEX_SHADER,
+      frag: NODE_FRAGMENT_SHADER,
       attributes: {
-        corner: { buffer: buffers.corner, size: 2, type: "float" },
+        corner: { buffer: buffers.quadCorner, size: 2, type: "float" },
         position: {
           buffer: buffers.position,
           size: 2,
           type: "float",
           divisor: 1,
         },
-        radius: {
-          buffer: buffers.radius,
-          size: 1,
-          type: "float",
-          divisor: 1,
-        },
+        radius: { buffer: buffers.radius, size: 1, type: "float", divisor: 1 },
         color: {
           buffer: buffers.color,
           size: 4,
@@ -390,43 +480,136 @@ function UnitCanvas({
           normalized: true,
           divisor: 1,
         },
+        state: { buffer: buffers.state, size: 1, type: "uint8", divisor: 1 },
+      },
+      uniforms: {
+        resolution: regl.prop<NodeDrawProps, "resolution">("resolution"),
+        camera: regl.prop<NodeDrawProps, "camera">("camera"),
+        selectedColor: regl.prop<NodeDrawProps, "selectedColor">(
+          "selectedColor"
+        ),
+        focusRingColor: regl.prop<NodeDrawProps, "focusRingColor">(
+          "focusRingColor"
+        ),
+        plainAlpha: regl.prop<NodeDrawProps, "plainAlpha">("plainAlpha"),
+        feather: regl.prop<NodeDrawProps, "feather">("feather"),
+        bucketDepth: NODE_DEPTH as unknown as number[],
+        focusMinRadius: FOCUS_MIN_RADIUS,
+        focusRingWidth: FOCUS_RING_WIDTH,
+      },
+      instances: regl.prop<NodeDrawProps, "instances">("instances"),
+    });
+
+    const edge = regl<object, object, EdgeDrawProps>({
+      ...shared,
+      vert: EDGE_VERTEX_SHADER,
+      frag: EDGE_FRAGMENT_SHADER,
+      attributes: {
+        corner: { buffer: buffers.edgeCorner, size: 2, type: "float" },
+        // One buffer of [sx, sy, tx, ty] bound twice.
+        sourcePosition: {
+          buffer: buffers.edgeEndpoints,
+          size: 2,
+          type: "float",
+          offset: 0,
+          stride: 16,
+          divisor: 1,
+        },
+        targetPosition: {
+          buffer: buffers.edgeEndpoints,
+          size: 2,
+          type: "float",
+          offset: 8,
+          stride: 16,
+          divisor: 1,
+        },
+        // One buffer of [source RGBA, target RGBA] bound twice.
+        sourceColor: {
+          buffer: buffers.edgeColors,
+          size: 4,
+          type: "uint8",
+          normalized: true,
+          offset: 0,
+          stride: 8,
+          divisor: 1,
+        },
+        targetColor: {
+          buffer: buffers.edgeColors,
+          size: 4,
+          type: "uint8",
+          normalized: true,
+          offset: 4,
+          stride: 8,
+          divisor: 1,
+        },
+        weight: {
+          buffer: buffers.edgeWeight,
+          size: 1,
+          type: "float",
+          divisor: 1,
+        },
         state: {
-          buffer: buffers.state,
+          buffer: buffers.edgeState,
           size: 1,
           type: "uint8",
           divisor: 1,
         },
       },
       uniforms: {
-        resolution: regl.prop<DrawProps, "resolution">("resolution"),
-        camera: regl.prop<DrawProps, "camera">("camera"),
-        selectedColor: regl.prop<DrawProps, "selectedColor">("selectedColor"),
-        focusRingColor: regl.prop<DrawProps, "focusRingColor">(
-          "focusRingColor"
+        resolution: regl.prop<EdgeDrawProps, "resolution">("resolution"),
+        camera: regl.prop<EdgeDrawProps, "camera">("camera"),
+        selectedColor: regl.prop<EdgeDrawProps, "selectedColor">(
+          "selectedColor"
         ),
-        plainAlpha: regl.prop<DrawProps, "plainAlpha">("plainAlpha"),
-        feather: regl.prop<DrawProps, "feather">("feather"),
-        focusMinRadius: FOCUS_MIN_RADIUS,
-        focusRingWidth: FOCUS_RING_WIDTH,
+        plainAlpha: regl.prop<EdgeDrawProps, "plainAlpha">("plainAlpha"),
+        feather: regl.prop<EdgeDrawProps, "feather">("feather"),
+        bucketDepth: EDGE_DEPTH as unknown as number[],
       },
-      primitive: "triangle strip",
-      count: 4,
-      instances: regl.prop<DrawProps, "instances">("instances"),
-      depth: { enable: true, mask: true, func: "lequal" },
-      blend: {
-        enable: true,
-        func: {
-          srcRGB: "one",
-          srcAlpha: "one",
-          dstRGB: "one minus src alpha",
-          dstAlpha: "one minus src alpha",
+      instances: regl.prop<EdgeDrawProps, "instances">("instances"),
+    });
+
+    const hull = regl<object, object, HullDrawProps>({
+      ...shared,
+      vert: HULL_VERTEX_SHADER,
+      frag: HULL_FRAGMENT_SHADER,
+      attributes: {
+        corner: { buffer: buffers.quadCorner, size: 2, type: "float" },
+        position: {
+          buffer: buffers.hullPosition,
+          size: 2,
+          type: "float",
+          divisor: 1,
+        },
+        size: {
+          buffer: buffers.hullSize,
+          size: 2,
+          type: "float",
+          divisor: 1,
+        },
+        shape: {
+          buffer: buffers.hullShape,
+          size: 1,
+          type: "uint8",
+          divisor: 1,
         },
       },
+      uniforms: {
+        resolution: regl.prop<HullDrawProps, "resolution">("resolution"),
+        camera: regl.prop<HullDrawProps, "camera">("camera"),
+        hullColor: regl.prop<HullDrawProps, "hullColor">("hullColor"),
+        feather: regl.prop<HullDrawProps, "feather">("feather"),
+        depth: HULL_DEPTH,
+      },
+      instances: regl.prop<HullDrawProps, "instances">("instances"),
     });
 
     reglRef.current = regl;
     buffersRef.current = buffers;
-    drawRef.current = drawNodes as unknown as (props: DrawProps) => void;
+    commandsRef.current = {
+      node: node as unknown as Commands["node"],
+      edge: edge as unknown as Commands["edge"],
+      hull: hull as unknown as Commands["hull"],
+    };
     setFailed(false);
 
     const onLost = (event: Event) => {
@@ -444,7 +627,7 @@ function UnitCanvas({
         cancelAnimationFrame(frameRef.current);
         frameRef.current = null;
       }
-      drawRef.current = null;
+      commandsRef.current = null;
       buffersRef.current = null;
       reglRef.current = null;
       regl.destroy();
@@ -517,24 +700,90 @@ function UnitCanvas({
     scheduleDraw();
   }, [stateData, revision, scheduleDraw, epoch]);
 
-  // Everything that only feeds uniforms or the instance count — no re-upload.
   React.useEffect(() => {
-    drawPropsRef.current = {
-      instances: nodeCount,
+    const buffers = buffersRef.current;
+    if (!buffers) return;
+    buffers.edgeEndpoints({
+      data: edgeGeometry.endpoints,
+      type: "float",
+      usage: "dynamic",
+    });
+    buffers.edgeColors({
+      data: edgeGeometry.endColors,
+      type: "uint8",
+      usage: "dynamic",
+    });
+    scheduleDraw();
+  }, [edgeGeometry, scheduleDraw, epoch]);
+
+  React.useEffect(() => {
+    buffersRef.current?.edgeWeight({
+      data: edgeWeightData,
+      type: "float",
+      usage: "dynamic",
+    });
+    scheduleDraw();
+  }, [edgeWeightData, revision, scheduleDraw, epoch]);
+
+  React.useEffect(() => {
+    buffersRef.current?.edgeState({
+      data: edgeStateData,
+      type: "uint8",
+      usage: "dynamic",
+    });
+    scheduleDraw();
+  }, [edgeStateData, revision, scheduleDraw, epoch]);
+
+  React.useEffect(() => {
+    const buffers = buffersRef.current;
+    if (!buffers) return;
+    buffers.hullPosition({
+      data: hullPositions ?? new Float32Array(0),
+      type: "float",
+      usage: "dynamic",
+    });
+    buffers.hullSize({
+      data: hullSizes ?? new Float32Array(0),
+      type: "float",
+      usage: "dynamic",
+    });
+    scheduleDraw();
+  }, [hullPositions, hullSizes, revision, scheduleDraw, epoch]);
+
+  React.useEffect(() => {
+    buffersRef.current?.hullShape({
+      data: hullShapeData,
+      type: "uint8",
+      usage: "dynamic",
+    });
+    scheduleDraw();
+  }, [hullShapeData, revision, scheduleDraw, epoch]);
+
+  // Everything that only feeds uniforms or instance counts — no re-upload.
+  React.useEffect(() => {
+    drawStateRef.current = {
+      nodes: nodeCount,
+      edges: drawnEdgeCount,
+      hulls: drawnHullCount,
       camera: [transform.x, transform.y, transform.k],
-      plainAlpha,
+      nodePlainAlpha: dimmed ? NODE_DIMMED_ALPHA : NODE_PLAIN_ALPHA,
+      edgePlainAlpha: dimmed ? EDGE_DIMMED_ALPHA : EDGE_PLAIN_ALPHA,
       selectedColor: toVec4(selectedColor),
       focusRingColor: toVec4(focusRingColor),
+      hullColor: toVec4(hullColor),
     };
     scheduleDraw();
   }, [
     nodeCount,
+    drawnEdgeCount,
+    drawnHullCount,
     transform.x,
     transform.y,
     transform.k,
-    plainAlpha,
+    dimmed,
     selectedColor,
     focusRingColor,
+    hullColor,
     scheduleDraw,
   ]);
 
@@ -560,5 +809,5 @@ function UnitCanvas({
   );
 }
 
-export { UnitCanvas, UnitNodeState };
+export { UnitCanvas, UnitNodeState, UnitHullShape };
 export type { UnitCanvasProps, UnitCanvasTransform, UnitCanvasColor };
