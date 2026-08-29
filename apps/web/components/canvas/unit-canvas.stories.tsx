@@ -1,0 +1,191 @@
+import * as React from "react";
+import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+
+import { useCamera } from "@/components/canvas/use-camera";
+import {
+  UnitCanvas,
+  UnitNodeState,
+  type UnitCanvasTransform,
+} from "@/components/canvas/unit-canvas";
+
+/**
+ * Mock layout, standing in for whatever eventually computes one. Clusters are
+ * laid out on a grid and each is filled with a phyllotaxis spiral, which is
+ * roughly the shape docplot's circle packing produces.
+ */
+function mockUnits(nodeCount: number, clusterCount: number) {
+  const positions = new Float32Array(nodeCount * 2);
+  const radii = new Float32Array(nodeCount);
+  const colors = new Uint8ClampedArray(nodeCount * 4);
+
+  const palette = [
+    [99, 102, 241],
+    [236, 72, 153],
+    [34, 197, 94],
+    [249, 115, 22],
+    [14, 165, 233],
+    [168, 85, 247],
+    [234, 179, 8],
+    [239, 68, 68],
+  ];
+
+  const columns = Math.ceil(Math.sqrt(clusterCount));
+  const rows = Math.ceil(clusterCount / columns);
+  const cellWidth = 900 / columns;
+  const cellHeight = 620 / rows;
+  const clusterRadius = Math.min(cellWidth, cellHeight) / 2 - 12;
+
+  // A cheap deterministic PRNG keeps stories stable across renders.
+  let seed = 0x2f6e2b1;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) % 0xffffffff;
+    return seed / 0xffffffff;
+  };
+
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const perCluster = Math.ceil(nodeCount / clusterCount);
+
+  for (let i = 0; i < nodeCount; i += 1) {
+    const cluster = Math.min(clusterCount - 1, Math.floor(i / perCluster));
+    const withinCluster = i - cluster * perCluster;
+
+    const cx = 40 + (cluster % columns) * cellWidth + cellWidth / 2;
+    const cy = 40 + Math.floor(cluster / columns) * cellHeight + cellHeight / 2;
+
+    const spiral = Math.sqrt(withinCluster / perCluster) * clusterRadius;
+    const angle = withinCluster * goldenAngle;
+
+    positions[i * 2] = cx + Math.cos(angle) * spiral;
+    positions[i * 2 + 1] = cy + Math.sin(angle) * spiral;
+    radii[i] = 1.6 + random() * 2.6;
+
+    const [r, g, b] = palette[cluster % palette.length];
+    colors[i * 4] = r;
+    colors[i * 4 + 1] = g;
+    colors[i * 4 + 2] = b;
+    colors[i * 4 + 3] = 255;
+  }
+
+  return { positions, radii, colors };
+}
+
+/** Marks a scattering of nodes selected, linked, and focused. */
+function mockStates(nodeCount: number) {
+  const states = new Uint8Array(nodeCount);
+  for (let i = 0; i < nodeCount; i += 1) {
+    if (i % 37 === 0) states[i] |= UnitNodeState.selected;
+    else if (i % 11 === 0) states[i] |= UnitNodeState.linked;
+  }
+  // One node both focused and selected, to show the two combining.
+  states[Math.floor(nodeCount / 2)] =
+    UnitNodeState.focused | UnitNodeState.selected;
+  return states;
+}
+
+const NODE_COUNT = 12000;
+const base = mockUnits(NODE_COUNT, 6);
+
+/** Puts the focused node (mockUnits places it at 190, 505) on screen at 8x. */
+const FOCUSED_NODE_CAMERA: UnitCanvasTransform = {
+  x: 623 - 190 * 8,
+  y: 319 - 505 * 8,
+  k: 8,
+};
+
+/** Wires the camera hook up to the canvas, so the transform prop can be driven by hand. */
+function PannableUnitCanvas(
+  props: React.ComponentProps<typeof UnitCanvas> & {
+    initialTransform?: UnitCanvasTransform;
+  }
+) {
+  const { initialTransform, ...rest } = props;
+  const { transform, containerProps } = useCamera({
+    initial: initialTransform,
+  });
+
+  return (
+    <div
+      {...containerProps}
+      className="h-[640px] w-full rounded-lg border bg-background"
+    >
+      <UnitCanvas {...rest} transform={transform} />
+    </div>
+  );
+}
+
+const meta = {
+  title: "Canvas/UnitCanvas",
+  component: UnitCanvas,
+  parameters: {
+    layout: "padded",
+  },
+  args: {
+    positions: base.positions,
+    radii: base.radii,
+    colors: base.colors,
+  },
+  argTypes: {
+    positions: { control: false },
+    radii: { control: false },
+    colors: { control: false },
+    states: { control: false },
+    transform: { control: false },
+    count: {
+      control: { type: "range", min: 0, max: NODE_COUNT, step: 100 },
+    },
+  },
+  render: (args) => <PannableUnitCanvas {...args} />,
+} satisfies Meta<typeof UnitCanvas>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/**
+ * Nodes only, every one plain — the ADR's phase-1 baseline. Hold space and drag
+ * to pan, scroll to zoom.
+ */
+export const Default: Story = {};
+
+/**
+ * The `states` attribute driving the selected / linked / focused layers that
+ * docplot split across four CPU passes. Plain nodes dim to 35% while anything
+ * else is highlighted, and the focused node keeps its ring and minimum radius
+ * however far you zoom out.
+ */
+export const WithNodeStates: Story = {
+  args: {
+    states: mockStates(NODE_COUNT),
+  },
+};
+
+/**
+ * Zoomed onto the one focused node, which is also selected: it takes the
+ * selected fill, a white ring, and the 8px minimum radius. Everything around it
+ * shows how radii and antialiasing hold up under magnification.
+ */
+export const Zoomed: Story = {
+  args: {
+    states: mockStates(NODE_COUNT),
+  },
+  render: (args) => (
+    <PannableUnitCanvas {...args} initialTransform={FOCUSED_NODE_CAMERA} />
+  ),
+};
+
+/**
+ * A prefix of over-allocated buffers, which is how a worker-fed layout would
+ * hand data over — capacity stays fixed while the count in use changes.
+ */
+export const PartialCount: Story = {
+  args: {
+    count: 3000,
+  },
+};
+
+/** 150k nodes in a single instanced draw call. */
+export const Dense: Story = {
+  args: (() => {
+    const dense = mockUnits(150000, 8);
+    return { ...dense, states: mockStates(150000) };
+  })(),
+};
