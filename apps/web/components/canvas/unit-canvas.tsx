@@ -14,6 +14,15 @@ import {
   type UnitCanvasTransform,
 } from "@/components/canvas/types";
 import {
+  currentView,
+  fromView,
+  startCameraTween,
+  stepCameraTween,
+  toView,
+  type CameraTransition,
+  type CameraTween,
+} from "@/components/canvas/camera-tween";
+import {
   buildPickIndex,
   pickPoint,
   pickRange,
@@ -86,6 +95,17 @@ type UnitCanvasProps = Omit<React.ComponentProps<"div">, "children"> & {
   /** Camera transform. Defaults to the identity (layout units are CSS pixels). */
   transform?: UnitCanvasTransform;
   /**
+   * Animate camera changes instead of jumping. Omit for an instant cut, which
+   * is what a drag gesture wants — set this only for moves issued by a control
+   * or an agent.
+   *
+   * The path is Van Wijk's, so a move between non-overlapping viewports pulls
+   * back, travels, and drops in rather than slewing sideways at magnification.
+   * A change arriving mid-flight retargets from the current position and speed,
+   * and `prefers-reduced-motion` skips straight to the target.
+   */
+  transition?: CameraTransition | null;
+  /**
    * Bump to force a re-upload of every buffer. Only needed when a typed array
    * is mutated in place — passing a new array is detected on its own.
    *
@@ -155,6 +175,14 @@ const FOCUS_MIN_RADIUS = 8;
 const FOCUS_RING_WIDTH = 3;
 
 const IDENTITY_TRANSFORM: UnitCanvasTransform = { x: 0, y: 0, k: 1 };
+
+/**
+ * The camera effect has to run before paint, so a starting transition never
+ * shows a frame at its destination. React warns about useLayoutEffect during
+ * SSR, where there is nothing to lay out anyway.
+ */
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
 
 /** Unit quad corners, drawn as a triangle strip. */
 const QUAD_CORNERS = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
@@ -249,6 +277,7 @@ function UnitCanvas({
   hullShapes,
   hullCount,
   transform = IDENTITY_TRANSFORM,
+  transition,
   revision = 0,
   pixelRatio,
   selectedColor = SELECTED_COLOR,
@@ -804,27 +833,137 @@ function UnitCanvas({
     scheduleDraw();
   }, [hullShapeData, revision, scheduleDraw, epoch]);
 
+  // The camera actually being drawn. Equal to the prop except while a
+  // transition is in flight, when the prop is the destination and this is where
+  // the spring has got to. The prop stays the only writer — these frames are
+  // derived, never authoritative.
+  const shownTransformRef = React.useRef(transform);
+  const cameraTweenRef = React.useRef<CameraTween | null>(null);
+  const animationRef = React.useRef<number | null>(null);
+  const lastFrameRef = React.useRef(0);
+
+  const labelGroupRef = React.useRef<SVGGElement>(null);
+  const labelsRef = React.useRef(labels);
+  // Declared before the camera effect below, so it is fresh when that runs.
+  useIsomorphicLayoutEffect(() => {
+    labelsRef.current = labels;
+  });
+
+  const applyCamera = React.useCallback((next: UnitCanvasTransform) => {
+    shownTransformRef.current = next;
+    drawStateRef.current.camera = [next.x, next.y, next.k];
+
+    // Labels live in the DOM, so they are moved by writing attributes rather
+    // than by re-rendering — a camera tween costs no React renders.
+    const group = labelGroupRef.current;
+    const current = labelsRef.current;
+    if (!group || !current) return;
+    for (let i = 0; i < group.children.length && i < current.length; i += 1) {
+      const node = group.children[i] as SVGTextElement;
+      node.setAttribute("x", String(current[i].x * next.k + next.x));
+      node.setAttribute("y", String(current[i].y * next.k + next.y));
+    }
+  }, []);
+
+  const runAnimation = React.useCallback(() => {
+    if (animationRef.current !== null) return;
+    lastFrameRef.current = performance.now();
+    const tick = () => {
+      const now = performance.now();
+      const dt = Math.min((now - lastFrameRef.current) / 1000, 0.1);
+      lastFrameRef.current = now;
+
+      const tween = cameraTweenRef.current;
+      let running = false;
+      if (tween) {
+        const { width, height } = sizeRef.current;
+        const settled = stepCameraTween(tween, dt);
+        applyCamera(fromView(currentView(tween), width, height));
+        if (settled) {
+          cameraTweenRef.current = null;
+        } else {
+          running = true;
+        }
+      }
+
+      draw();
+      animationRef.current = running ? requestAnimationFrame(tick) : null;
+    };
+    animationRef.current = requestAnimationFrame(tick);
+  }, [applyCamera, draw]);
+
+  // Stop the loop on unmount.
+  React.useEffect(
+    () => () => {
+      if (animationRef.current !== null) {
+        cancelAnimationFrame(animationRef.current);
+        animationRef.current = null;
+      }
+    },
+    []
+  );
+
+  const { x: targetX, y: targetY, k: targetK } = transform;
+  useIsomorphicLayoutEffect(() => {
+    const target = { x: targetX, y: targetY, k: targetK };
+    const { width, height } = sizeRef.current;
+    const current = shownTransformRef.current;
+    const unchanged =
+      current.x === target.x &&
+      current.y === target.y &&
+      current.k === target.k;
+    if (unchanged && !cameraTweenRef.current) return;
+
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (!transition || reduceMotion || width === 0 || height === 0) {
+      cameraTweenRef.current = null;
+      applyCamera(target);
+      scheduleDraw();
+      return;
+    }
+
+    const tween = startCameraTween(
+      toView(current, width, height),
+      toView(target, width, height),
+      transition,
+      cameraTweenRef.current
+    );
+    cameraTweenRef.current = tween;
+    // Apply frame zero synchronously. React has already rendered the labels at
+    // the destination; without this they would show there until the first
+    // animation frame lands, which is exactly the flash a layout effect is
+    // here to prevent.
+    applyCamera(fromView(currentView(tween), width, height));
+    runAnimation();
+  }, [
+    targetX,
+    targetY,
+    targetK,
+    transition,
+    applyCamera,
+    runAnimation,
+    scheduleDraw,
+  ]);
+
   // Everything that only feeds uniforms or instance counts — no re-upload.
   React.useEffect(() => {
-    drawStateRef.current = {
-      nodes: nodeCount,
-      edges: drawnEdgeCount,
-      hulls: drawnHullCount,
-      camera: [transform.x, transform.y, transform.k],
-      nodePlainAlpha: dimmed ? NODE_DIMMED_ALPHA : NODE_PLAIN_ALPHA,
-      edgePlainAlpha: dimmed ? EDGE_DIMMED_ALPHA : EDGE_PLAIN_ALPHA,
-      selectedColor: toVec4(selectedColor),
-      focusRingColor: toVec4(focusRingColor),
-      hullColor: toVec4(hullColor),
-    };
+    const state = drawStateRef.current;
+    state.nodes = nodeCount;
+    state.edges = drawnEdgeCount;
+    state.hulls = drawnHullCount;
+    state.nodePlainAlpha = dimmed ? NODE_DIMMED_ALPHA : NODE_PLAIN_ALPHA;
+    state.edgePlainAlpha = dimmed ? EDGE_DIMMED_ALPHA : EDGE_PLAIN_ALPHA;
+    state.selectedColor = toVec4(selectedColor);
+    state.focusRingColor = toVec4(focusRingColor);
+    state.hullColor = toVec4(hullColor);
     scheduleDraw();
   }, [
     nodeCount,
     drawnEdgeCount,
     drawnHullCount,
-    transform.x,
-    transform.y,
-    transform.k,
     dimmed,
     selectedColor,
     focusRingColor,
@@ -859,19 +998,17 @@ function UnitCanvas({
   } | null>(null);
   const brushingRef = React.useRef(false);
 
-  const pointerToLayout = React.useCallback(
-    (event: React.PointerEvent) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return null;
-      const bounds = canvas.getBoundingClientRect();
-      return toLayout(
-        transform,
-        event.clientX - bounds.left,
-        event.clientY - bounds.top
-      );
-    },
-    [transform]
-  );
+  const pointerToLayout = React.useCallback((event: React.PointerEvent) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const bounds = canvas.getBoundingClientRect();
+    // The camera on screen, not the destination — mid-flight they differ.
+    return toLayout(
+      shownTransformRef.current,
+      event.clientX - bounds.left,
+      event.clientY - bounds.top
+    );
+  }, []);
 
   const pointerToCanvas = React.useCallback((event: React.PointerEvent) => {
     const canvas = canvasRef.current;
@@ -987,19 +1124,21 @@ function UnitCanvas({
         className="pointer-events-none absolute inset-0 h-full w-full text-muted-foreground"
         aria-hidden="true"
       >
-        {labels?.map((label, i) => (
-          <text
-            key={`${label.text}-${i}`}
-            x={label.x * transform.k + transform.x}
-            y={label.y * transform.k + transform.y}
-            textAnchor="middle"
-            dominantBaseline="hanging"
-            fontSize={labelFontSize}
-            fill="currentColor"
-          >
-            {label.text}
-          </text>
-        ))}
+        <g ref={labelGroupRef}>
+          {labels?.map((label, i) => (
+            <text
+              key={`${label.text}-${i}`}
+              x={label.x * targetK + targetX}
+              y={label.y * targetK + targetY}
+              textAnchor="middle"
+              dominantBaseline="hanging"
+              fontSize={labelFontSize}
+              fill="currentColor"
+            >
+              {label.text}
+            </text>
+          ))}
+        </g>
         {brush ? (
           <rect
             x={Math.min(brush.x0, brush.x1)}

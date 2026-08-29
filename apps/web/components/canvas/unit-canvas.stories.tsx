@@ -398,3 +398,71 @@ function BrushableUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
 export const LabelsAndBrush: Story = {
   render: (args) => <BrushableUnitCanvas {...args} />,
 };
+
+/**
+ * Camera moves issued from the UI rather than by dragging — the shape an agent
+ * would use. Each button sets `transform` once and the component flies there
+ * along a Van Wijk path, so a hop between two distant clusters pulls back,
+ * travels, and drops in.
+ *
+ * Press them in quick succession to interrupt a flight: the spring retargets
+ * from wherever it is at whatever speed it is going, rather than restarting.
+ */
+function FlyToUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
+  const [transform, setTransform] = React.useState<UnitCanvasTransform>({
+    x: 0,
+    y: 0,
+    k: 1,
+  });
+
+  const flyTo = (cluster: number | null) => {
+    if (cluster === null) {
+      setTransform({ x: 0, y: 0, k: 1 });
+      return;
+    }
+    // Centre the cluster in a 1246 x 600 viewport at 4x.
+    const k = 4;
+    setTransform({
+      x: 623 - base.hullPositions[cluster * 2] * k,
+      y: 300 - base.hullPositions[cluster * 2 + 1] * k,
+      k,
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {Array.from({ length: base.clusterCount }, (_, c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => flyTo(c)}
+            className="rounded-md border px-3 py-1 text-sm hover:bg-accent"
+          >
+            Cluster {c + 1}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => flyTo(null)}
+          className="rounded-md border px-3 py-1 text-sm hover:bg-accent"
+        >
+          Reset
+        </button>
+      </div>
+      <div className="h-[600px] w-full rounded-lg border bg-background">
+        <UnitCanvas
+          {...props}
+          transform={transform}
+          transition={{ duration: 1.1 }}
+          labels={clusterLabels}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Click a cluster to fly to it. Interrupt a flight to see it retarget. */
+export const CameraTransition: Story = {
+  render: (args) => <FlyToUnitCanvas {...args} />,
+};
