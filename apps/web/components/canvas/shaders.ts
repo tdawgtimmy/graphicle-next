@@ -51,13 +51,27 @@ vec2 toClip(vec2 pixel, vec2 resolution) {
 }
 `;
 
+/**
+ * Node attributes arrive as from/to pairs mixed on the GPU, so a layout or
+ * recolour transition costs one float uniform per frame instead of
+ * re-uploading megabytes of buffer. Each channel has its own `t`, so a
+ * recolour does not drag position along.
+ *
+ * This uses 8 vertex attributes, which is exactly the WebGL1 guaranteed
+ * minimum. Real hardware provides 16, but anything added here should first
+ * consider packing (position and radius into one vec3, say) rather than
+ * claiming a ninth.
+ */
 const NODE_VERTEX_SHADER = `
 precision highp float;
 
 attribute vec2 corner;
-attribute vec2 position;
-attribute float radius;
-attribute vec4 color;
+attribute vec2 positionFrom;
+attribute vec2 positionTo;
+attribute float radiusFrom;
+attribute float radiusTo;
+attribute vec4 colorFrom;
+attribute vec4 colorTo;
 attribute float state;
 
 uniform vec2 resolution;
@@ -67,6 +81,9 @@ uniform vec4 bucketDepth;
 uniform float plainAlpha;
 uniform float focusMinRadius;
 uniform float focusRingWidth;
+uniform float positionT;
+uniform float radiusT;
+uniform float colorT;
 
 varying vec4 vColor;
 varying vec2 vOffset;
@@ -79,6 +96,10 @@ void main() {
   float k = camera.z;
   vec3 flags = unpackState(state);
   float bucket = stateBucket(flags);
+
+  vec2 position = mix(positionFrom, positionTo, positionT);
+  float radius = mix(radiusFrom, radiusTo, radiusT);
+  vec4 color = mix(colorFrom, colorTo, colorT);
 
   float fillRadius = radius * k;
   float ringOuter = 0.0;

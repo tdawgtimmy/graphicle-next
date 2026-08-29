@@ -51,7 +51,7 @@ describe("stepCameraTween", () => {
     const tween = startCameraTween([0, 0, 800], [500, 500, 200], {}, null);
     const frames = settle(tween);
     expect(frames).toBeLessThan(600);
-    expect(tween.progress).toBe(1);
+    expect(tween.spring.value).toBe(1);
     expect(currentView(tween)[0]).toBeCloseTo(500, 3);
     expect(currentView(tween)[2]).toBeCloseTo(200, 3);
   });
@@ -66,7 +66,7 @@ describe("stepCameraTween", () => {
     let peak = 0;
     for (let i = 0; i < 300; i += 1) {
       if (stepCameraTween(tween, 1 / 60)) break;
-      peak = Math.max(peak, tween.progress);
+      peak = Math.max(peak, tween.spring.value);
     }
     expect(peak).toBeLessThanOrEqual(1.0001);
   });
@@ -81,7 +81,7 @@ describe("stepCameraTween", () => {
     let peak = 0;
     for (let i = 0; i < 300; i += 1) {
       if (stepCameraTween(tween, 1 / 60)) break;
-      peak = Math.max(peak, tween.progress);
+      peak = Math.max(peak, tween.spring.value);
     }
     expect(peak).toBeGreaterThan(1);
   });
@@ -107,7 +107,7 @@ describe("retargeting", () => {
   it("carries velocity forward when the new target lies the same way", () => {
     const first = startCameraTween([0, 0, 800], [1000, 0, 800], {}, null);
     for (let i = 0; i < 10; i += 1) stepCameraTween(first, 1 / 60);
-    expect(first.velocity).toBeGreaterThan(0);
+    expect(first.spring.velocity).toBeGreaterThan(0);
 
     // Still heading right, just further.
     const retargeted = startCameraTween(
@@ -116,8 +116,8 @@ describe("retargeting", () => {
       {},
       first
     );
-    expect(retargeted.progress).toBe(0);
-    expect(retargeted.velocity).toBeGreaterThan(0);
+    expect(retargeted.spring.value).toBe(0);
+    expect(retargeted.spring.velocity).toBeGreaterThan(0);
   });
 
   it("starts from rest when a short move reverses direction", () => {
@@ -125,7 +125,7 @@ describe("retargeting", () => {
     // with no zoom excursion to share.
     const first = startCameraTween([0, 0, 800], [100, 0, 800], {}, null);
     for (let i = 0; i < 6; i += 1) stepCameraTween(first, 1 / 60);
-    expect(first.velocity).toBeGreaterThan(0);
+    expect(first.spring.velocity).toBeGreaterThan(0);
 
     const reversed = startCameraTween(
       currentView(first),
@@ -135,7 +135,7 @@ describe("retargeting", () => {
     );
     // The old velocity projects negatively onto the new path's tangent, and a
     // 1-D path parameter cannot run backwards.
-    expect(reversed.velocity).toBe(0);
+    expect(reversed.spring.velocity).toBe(0);
   });
 
   it("keeps velocity when a long move reverses, because both pull back first", () => {
@@ -151,7 +151,7 @@ describe("retargeting", () => {
       {},
       first
     );
-    expect(reversed.velocity).toBeGreaterThan(0);
+    expect(reversed.spring.velocity).toBeGreaterThan(0);
   });
 
   it("still settles at the new target after a retarget", () => {

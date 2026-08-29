@@ -1,5 +1,10 @@
 import { interpolateZoom } from "d3-interpolate";
 
+import {
+  createSpring,
+  stepSpring,
+  type Spring,
+} from "@/components/canvas/spring";
 import type { UnitCanvasTransform } from "@/components/canvas/types";
 
 /**
@@ -74,13 +79,12 @@ type CameraTween = {
   path: (t: number) => View;
   /** The path's own natural duration, in seconds. */
   naturalDuration: number;
-  /** Duration actually driving the spring, in seconds. */
-  duration: number;
-  bounce: number;
-  /** Position along the path, 0 to 1. */
-  progress: number;
-  /** Rate of change of `progress`, per second. */
-  velocity: number;
+  /**
+   * The spring driving the path parameter. One spring for the whole path, not
+   * one per axis: screen velocity is world velocity times k, so pan and zoom
+   * are coupled by construction and cannot be animated apart.
+   */
+  spring: Spring;
 };
 
 /** A small step either side of an endpoint, for sampling a tangent. */
@@ -104,14 +108,16 @@ function startCameraTween(
     // same perceptual speed is a different rate on a path of a different
     // length.
     const scaled =
-      previous.velocity * (previous.duration / Math.max(duration, 1e-6));
+      previous.spring.velocity *
+      (previous.spring.duration / Math.max(duration, 1e-6));
 
     // Project onto the new path's initial tangent. A 1-D path parameter cannot
     // represent motion across the new path, so the off-tangent component is
     // dropped, and a reversal starts from rest instead of running backwards.
+    const oldProgress = Math.min(1, previous.spring.value);
     const oldTangent = perceptualTangent(
-      previous.path(Math.min(1, previous.progress)),
-      previous.path(Math.min(1, previous.progress + TANGENT_EPSILON))
+      previous.path(oldProgress),
+      previous.path(Math.min(1, oldProgress + TANGENT_EPSILON))
     );
     const newTangent = perceptualTangent(path(0), path(TANGENT_EPSILON));
     velocity = Math.max(0, scaled * dot(oldTangent, newTangent));
@@ -120,58 +126,21 @@ function startCameraTween(
   return {
     path,
     naturalDuration,
-    duration,
-    bounce: transition.bounce ?? 0,
-    progress: 0,
-    velocity,
+    spring: createSpring(duration, transition.bounce ?? 0, velocity),
   };
 }
-
-/** Longest step the integrator will take, for stability at low frame rates. */
-const MAX_SUBSTEP = 1 / 120;
-const SETTLE_POSITION = 1e-3;
-const SETTLE_VELOCITY = 1e-3;
 
 /**
  * Advances the spring driving the path parameter by `dt` seconds. Returns true
  * once it has settled.
- *
- * Springs rather than a duration curve because a spring carries velocity as
- * well as position, so an interrupted move continues from where it is at the
- * speed it is going. Parameterised by duration and bounce following SwiftUI,
- * rather than by mass, stiffness, and damping.
  */
 function stepCameraTween(tween: CameraTween, dt: number): boolean {
-  const omega = (2 * Math.PI) / tween.duration;
-  const stiffness = omega * omega;
-  const damping =
-    tween.bounce >= 0
-      ? (4 * Math.PI * (1 - tween.bounce)) / tween.duration
-      : (4 * Math.PI) / (tween.duration * (1 + tween.bounce));
-
-  const steps = Math.max(1, Math.ceil(dt / MAX_SUBSTEP));
-  const h = dt / steps;
-  for (let i = 0; i < steps; i += 1) {
-    const acceleration =
-      -stiffness * (tween.progress - 1) - damping * tween.velocity;
-    tween.velocity += acceleration * h;
-    tween.progress += tween.velocity * h;
-  }
-
-  if (
-    Math.abs(tween.progress - 1) < SETTLE_POSITION &&
-    Math.abs(tween.velocity) < SETTLE_VELOCITY
-  ) {
-    tween.progress = 1;
-    tween.velocity = 0;
-    return true;
-  }
-  return false;
+  return stepSpring(tween.spring, dt);
 }
 
 /** The view at the tween's current progress. */
 function currentView(tween: CameraTween): View {
-  return tween.path(Math.max(0, Math.min(1, tween.progress)));
+  return tween.path(Math.max(0, Math.min(1, tween.spring.value)));
 }
 
 export {

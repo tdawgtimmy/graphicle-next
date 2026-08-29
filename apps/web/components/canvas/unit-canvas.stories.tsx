@@ -466,3 +466,68 @@ function FlyToUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
 export const CameraTransition: Story = {
   render: (args) => <FlyToUnitCanvas {...args} />,
 };
+
+/**
+ * Layout, size, and colour transitions, mixed on the GPU. Switching the layout
+ * changes only a `t` uniform per frame — the position buffers are uploaded once
+ * per change, not once per frame.
+ *
+ * Each channel has its own spring, so recolouring does not drag the layout
+ * along. Switch layouts mid-flight to see it retarget from where the nodes
+ * actually are rather than snapping back to the start.
+ */
+function TweenedUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
+  const [layout, setLayout] = React.useState(0);
+  const [palette, setPalette] = React.useState(0);
+
+  // Two layouts over the same node set, so index i is the same node in both —
+  // the identity guarantee the component cannot check for itself.
+  const layouts = React.useMemo(
+    () => [mockUnits(NODE_COUNT, 6), mockUnits(NODE_COUNT, 3)],
+    []
+  );
+  const palettes = React.useMemo(() => {
+    const shifted = new Uint8ClampedArray(layouts[0].colors);
+    for (let i = 0; i < NODE_COUNT; i += 1) {
+      shifted[i * 4] = layouts[0].colors[i * 4 + 2];
+      shifted[i * 4 + 1] = layouts[0].colors[i * 4];
+      shifted[i * 4 + 2] = layouts[0].colors[i * 4 + 1];
+    }
+    return [layouts[0].colors, shifted];
+  }, [layouts]);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => setLayout((v) => (v === 0 ? 1 : 0))}
+          className="rounded-md border px-3 py-1 text-sm hover:bg-accent"
+        >
+          Switch layout
+        </button>
+        <button
+          type="button"
+          onClick={() => setPalette((v) => (v === 0 ? 1 : 0))}
+          className="rounded-md border px-3 py-1 text-sm hover:bg-accent"
+        >
+          Recolour
+        </button>
+      </div>
+      <div className="h-[600px] w-full rounded-lg border bg-background">
+        <UnitCanvas
+          {...props}
+          positions={layouts[layout].positions}
+          radii={layouts[layout].radii}
+          colors={palettes[palette]}
+          transition={{ duration: 1 }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Switch layout or recolour to see each channel animate on its own clock. */
+export const AttributeTransition: Story = {
+  render: (args) => <TweenedUnitCanvas {...args} />,
+};

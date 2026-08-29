@@ -14,6 +14,11 @@ import {
   type UnitCanvasTransform,
 } from "@/components/canvas/types";
 import {
+  createSpring,
+  stepSpring,
+  type Spring,
+} from "@/components/canvas/spring";
+import {
   currentView,
   fromView,
   startCameraTween,
@@ -203,6 +208,9 @@ type NodeDrawProps = SharedDrawProps & {
   plainAlpha: number;
   selectedColor: [number, number, number, number];
   focusRingColor: [number, number, number, number];
+  positionT: number;
+  radiusT: number;
+  colorT: number;
 };
 
 type EdgeDrawProps = SharedDrawProps & {
@@ -217,9 +225,12 @@ type HullDrawProps = SharedDrawProps & {
 type Buffers = {
   quadCorner: ReglBuffer;
   edgeCorner: ReglBuffer;
-  position: ReglBuffer;
-  radius: ReglBuffer;
-  color: ReglBuffer;
+  positionFrom: ReglBuffer;
+  positionTo: ReglBuffer;
+  radiusFrom: ReglBuffer;
+  radiusTo: ReglBuffer;
+  colorFrom: ReglBuffer;
+  colorTo: ReglBuffer;
   state: ReglBuffer;
   edgeEndpoints: ReglBuffer;
   edgeColors: ReglBuffer;
@@ -228,6 +239,12 @@ type Buffers = {
   hullPosition: ReglBuffer;
   hullSize: ReglBuffer;
   hullShape: ReglBuffer;
+};
+
+type Springs = {
+  position: Spring | null;
+  radius: Spring | null;
+  color: Spring | null;
 };
 
 type Commands = {
@@ -239,6 +256,33 @@ type Commands = {
 /** 0–255 RGBA to the 0–1 vec4 the shaders want. */
 function toVec4(color: UnitCanvasColor): [number, number, number, number] {
   return [color[0] / 255, color[1] / 255, color[2] / 255, color[3] / 255];
+}
+
+/** Bakes the midpoint of a transition into a fresh array, for retargeting. */
+function mixFloats(
+  from: Float32Array,
+  to: Float32Array,
+  t: number
+): Float32Array {
+  const out = new Float32Array(from.length);
+  for (let i = 0; i < out.length; i += 1)
+    out[i] = from[i] + (to[i] - from[i]) * t;
+  return out;
+}
+
+function mixBytes(from: Uint8Array, to: Uint8Array, t: number): Uint8Array {
+  const out = new Uint8Array(from.length);
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = Math.round(from[i] + (to[i] - from[i]) * t);
+  }
+  return out;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false)
+  );
 }
 
 /** True if anything is selected, linked, or focused. */
@@ -307,6 +351,9 @@ function UnitCanvas({
     camera: [0, 0, 1] as [number, number, number],
     nodePlainAlpha: NODE_PLAIN_ALPHA,
     edgePlainAlpha: EDGE_PLAIN_ALPHA,
+    positionT: 1,
+    radiusT: 1,
+    colorT: 1,
     selectedColor: toVec4(SELECTED_COLOR),
     focusRingColor: toVec4(FOCUS_RING_COLOR),
     hullColor: toVec4(HULL_COLOR),
@@ -320,6 +367,16 @@ function UnitCanvas({
   React.useEffect(() => {
     onErrorRef.current = onError;
   }, [onError]);
+
+  /**
+   * Compared by value, not identity. A caller writing `transition={{...}}`
+   * inline hands over a fresh object every render; depending on that would
+   * restart or cancel an animation whenever anything else in the parent
+   * re-rendered.
+   */
+  const animated = transition != null;
+  const transitionDuration = transition?.duration;
+  const transitionBounce = transition?.bounce;
 
   const nodeCount = Math.max(
     0,
@@ -449,7 +506,11 @@ function UnitCanvas({
         hullColor: state.hullColor,
       });
     }
-    if (state.edges > 0) {
+    // Edge endpoints are resolved on the CPU from node positions, so they
+    // cannot follow a GPU-mixed layout without a rebuild per frame. docplot
+    // suppresses links mid-tween for the same reason, and they are visual noise
+    // during a layout change regardless.
+    if (state.edges > 0 && state.positionT >= 1) {
       commands.edge({
         ...shared,
         instances: state.edges,
@@ -464,6 +525,9 @@ function UnitCanvas({
         plainAlpha: state.nodePlainAlpha,
         selectedColor: state.selectedColor,
         focusRingColor: state.focusRingColor,
+        positionT: state.positionT,
+        radiusT: state.radiusT,
+        colorT: state.colorT,
       });
     }
   }, []);
@@ -506,9 +570,12 @@ function UnitCanvas({
     const buffers: Buffers = {
       quadCorner: regl.buffer({ data: QUAD_CORNERS, type: "float" }),
       edgeCorner: regl.buffer({ data: EDGE_CORNERS, type: "float" }),
-      position: dynamic("float"),
-      radius: dynamic("float"),
-      color: dynamic("uint8"),
+      positionFrom: dynamic("float"),
+      positionTo: dynamic("float"),
+      radiusFrom: dynamic("float"),
+      radiusTo: dynamic("float"),
+      colorFrom: dynamic("uint8"),
+      colorTo: dynamic("uint8"),
       state: dynamic("uint8"),
       edgeEndpoints: dynamic("float"),
       edgeColors: dynamic("uint8"),
@@ -540,15 +607,39 @@ function UnitCanvas({
       frag: NODE_FRAGMENT_SHADER,
       attributes: {
         corner: { buffer: buffers.quadCorner, size: 2, type: "float" },
-        position: {
-          buffer: buffers.position,
+        positionFrom: {
+          buffer: buffers.positionFrom,
           size: 2,
           type: "float",
           divisor: 1,
         },
-        radius: { buffer: buffers.radius, size: 1, type: "float", divisor: 1 },
-        color: {
-          buffer: buffers.color,
+        positionTo: {
+          buffer: buffers.positionTo,
+          size: 2,
+          type: "float",
+          divisor: 1,
+        },
+        radiusFrom: {
+          buffer: buffers.radiusFrom,
+          size: 1,
+          type: "float",
+          divisor: 1,
+        },
+        radiusTo: {
+          buffer: buffers.radiusTo,
+          size: 1,
+          type: "float",
+          divisor: 1,
+        },
+        colorFrom: {
+          buffer: buffers.colorFrom,
+          size: 4,
+          type: "uint8",
+          normalized: true,
+          divisor: 1,
+        },
+        colorTo: {
+          buffer: buffers.colorTo,
           size: 4,
           type: "uint8",
           normalized: true,
@@ -567,6 +658,9 @@ function UnitCanvas({
         ),
         plainAlpha: regl.prop<NodeDrawProps, "plainAlpha">("plainAlpha"),
         feather: regl.prop<NodeDrawProps, "feather">("feather"),
+        positionT: regl.prop<NodeDrawProps, "positionT">("positionT"),
+        radiusT: regl.prop<NodeDrawProps, "radiusT">("radiusT"),
+        colorT: regl.prop<NodeDrawProps, "colorT">("colorT"),
         bucketDepth: NODE_DEPTH as unknown as number[],
         focusMinRadius: FOCUS_MIN_RADIUS,
         focusRingWidth: FOCUS_RING_WIDTH,
@@ -679,6 +773,7 @@ function UnitCanvas({
 
     reglRef.current = regl;
     buffersRef.current = buffers;
+    springsRef.current = { position: null, radius: null, color: null };
     commandsRef.current = {
       node: node as unknown as Commands["node"],
       edge: edge as unknown as Commands["edge"],
@@ -703,6 +798,7 @@ function UnitCanvas({
       }
       commandsRef.current = null;
       buffersRef.current = null;
+      springsRef.current = null;
       reglRef.current = null;
       regl.destroy();
     };
@@ -733,37 +829,314 @@ function UnitCanvas({
     return () => observer.disconnect();
   }, [pixelRatio, scheduleDraw, epoch]);
 
-  // One effect per buffer, so a change to any single attribute re-uploads only
-  // that attribute — the reason these are kept as separate buffers at all.
-  React.useEffect(() => {
-    buffersRef.current?.position({
-      data: positions,
-      type: "float",
-      usage: "dynamic",
-    });
-    scheduleDraw();
-  }, [positions, revision, scheduleDraw, epoch]);
+  // The camera actually being drawn. Equal to the prop except while a
+  // transition is in flight, when the prop is the destination and this is where
+  // the spring has got to. The prop stays the only writer — these frames are
+  // derived, never authoritative.
+  const shownTransformRef = React.useRef(transform);
+  const cameraTweenRef = React.useRef<CameraTween | null>(null);
+  const animationRef = React.useRef<number | null>(null);
+  const lastFrameRef = React.useRef(0);
 
-  React.useEffect(() => {
-    buffersRef.current?.radius({
-      data: radii,
-      type: "float",
-      usage: "dynamic",
-    });
-    scheduleDraw();
-  }, [radii, revision, scheduleDraw, epoch]);
+  const labelGroupRef = React.useRef<SVGGElement>(null);
+  const labelsRef = React.useRef(labels);
+  // Declared before the camera effect below, so it is fresh when that runs.
+  useIsomorphicLayoutEffect(() => {
+    labelsRef.current = labels;
+  });
 
+  const applyCamera = React.useCallback((next: UnitCanvasTransform) => {
+    shownTransformRef.current = next;
+    drawStateRef.current.camera = [next.x, next.y, next.k];
+
+    // Labels live in the DOM, so they are moved by writing attributes rather
+    // than by re-rendering — a camera tween costs no React renders.
+    const group = labelGroupRef.current;
+    const current = labelsRef.current;
+    if (!group || !current) return;
+    for (let i = 0; i < group.children.length && i < current.length; i += 1) {
+      const node = group.children[i] as SVGTextElement;
+      node.setAttribute("x", String(current[i].x * next.k + next.x));
+      node.setAttribute("y", String(current[i].y * next.k + next.y));
+    }
+  }, []);
+
+  const runAnimation = React.useCallback(() => {
+    if (animationRef.current !== null) return;
+    lastFrameRef.current = performance.now();
+    const tick = () => {
+      const now = performance.now();
+      const dt = Math.min((now - lastFrameRef.current) / 1000, 0.1);
+      lastFrameRef.current = now;
+
+      let running = false;
+
+      const state = drawStateRef.current;
+
+      const springs = springsRef.current;
+
+      const position = springs?.position;
+      if (springs && position) {
+        const settled = stepSpring(position, dt);
+        // Position and radius may overshoot when given bounce; colour is
+        // clamped, because mix() past 1 extrapolates out of gamut.
+        state.positionT = position.value;
+        if (settled) {
+          springs.position = null;
+          state.positionT = 1;
+        } else {
+          running = true;
+        }
+      }
+
+      const radius = springs?.radius;
+      if (springs && radius) {
+        const settled = stepSpring(radius, dt);
+        state.radiusT = radius.value;
+        if (settled) {
+          springs.radius = null;
+          state.radiusT = 1;
+        } else {
+          running = true;
+        }
+      }
+
+      const color = springs?.color;
+      if (springs && color) {
+        const settled = stepSpring(color, dt);
+        state.colorT = Math.max(0, Math.min(1, color.value));
+        if (settled) {
+          springs.color = null;
+          state.colorT = 1;
+        } else {
+          running = true;
+        }
+      }
+
+      const tween = cameraTweenRef.current;
+      if (tween) {
+        const { width, height } = sizeRef.current;
+        const settled = stepCameraTween(tween, dt);
+        applyCamera(fromView(currentView(tween), width, height));
+        if (settled) {
+          cameraTweenRef.current = null;
+        } else {
+          running = true;
+        }
+      }
+
+      draw();
+      animationRef.current = running ? requestAnimationFrame(tick) : null;
+    };
+    animationRef.current = requestAnimationFrame(tick);
+  }, [applyCamera, draw]);
+
+  // Stop the loop on unmount.
+  React.useEffect(
+    () => () => {
+      if (animationRef.current !== null) {
+        cancelAnimationFrame(animationRef.current);
+        animationRef.current = null;
+      }
+    },
+    []
+  );
+
+  /**
+   * Node attributes are held as from/to pairs and mixed on the GPU, so a
+   * transition costs one uniform per frame rather than re-uploading the
+   * buffers. Each channel keeps its own spring, so a recolour and a relayout
+   * that arrive together stay in step without dragging each other along.
+   *
+   * Index identity across a change is the caller's guarantee — see
+   * `notes/decisions/unit-canvas-camera-and-tweening.md`. When lengths differ
+   * there is no correspondence to interpolate, so the change is a cut.
+   */
+  const positionChannel = React.useRef({ from: positions, to: positions });
+  const radiusChannel = React.useRef({ from: radii, to: radii });
+  const colorBytes = React.useCallback(
+    (value: Uint8ClampedArray) =>
+      new Uint8Array(value.buffer, value.byteOffset, value.length),
+    []
+  );
+  const colorChannel = React.useRef({
+    from: colorBytes(colors),
+    to: colorBytes(colors),
+  });
+  /**
+   * Mutable animation state, created alongside the GL context rather than at
+   * render time. It lives entirely outside React: the animation loop writes to
+   * it sixty times a second and never triggers a render.
+   *
+   * The compiler's immutability rule fires wherever an effect starts a spring,
+   * because the animation loop clears the same field once it settles. That is
+   * the design — this is the "synchronise with an external system" case effects
+   * exist for, and none of this state ever reaches render. The three writes are
+   * suppressed individually rather than switching the rule off for the file.
+   */
+  const springsRef = React.useRef<Springs | null>(null);
+
+  // A plain effect, not a layout effect: it must run after the passive effect
+  // that creates the buffers, and unlike the label layer there is no DOM here
+  // that could paint at the wrong position in between.
   React.useEffect(() => {
+    const buffers = buffersRef.current;
+    if (!buffers) return;
+    const channel = positionChannel.current;
+    const springs = springsRef.current;
+    if (!springs) return;
+    const spring = springs.position;
+    const animate =
+      animated &&
+      !prefersReducedMotion() &&
+      channel.to !== positions &&
+      channel.to.length === positions.length;
+
+    const from = animate
+      ? spring
+        ? mixFloats(channel.from, channel.to, spring.value)
+        : channel.to
+      : positions;
+    positionChannel.current = { from, to: positions };
+
+    const shape = { type: "float" as const, usage: "dynamic" as const };
+    buffers.positionFrom({ data: from, ...shape });
+    buffers.positionTo({ data: positions, ...shape });
+
+    if (animate) {
+      // eslint-disable-next-line react-hooks/immutability -- see note on springsRef
+      springs.position = createSpring(
+        transitionDuration ?? 0.6,
+        // Position never bounces: overshoot means nodes escaping a cluster.
+        0,
+        spring?.velocity ?? 0
+      );
+      drawStateRef.current.positionT = 0;
+      runAnimation();
+    } else {
+      springs.position = null;
+      drawStateRef.current.positionT = 1;
+      scheduleDraw();
+    }
+  }, [
+    positions,
+    revision,
+    animated,
+    transitionDuration,
+    transitionBounce,
+    runAnimation,
+    scheduleDraw,
+    epoch,
+  ]);
+
+  // A plain effect, not a layout effect: it must run after the passive effect
+  // that creates the buffers, and unlike the label layer there is no DOM here
+  // that could paint at the wrong position in between.
+  React.useEffect(() => {
+    const buffers = buffersRef.current;
+    if (!buffers) return;
+    const channel = radiusChannel.current;
+    const springs = springsRef.current;
+    if (!springs) return;
+    const spring = springs.radius;
+    const animate =
+      animated &&
+      !prefersReducedMotion() &&
+      channel.to !== radii &&
+      channel.to.length === radii.length;
+
+    channel.from = animate
+      ? spring
+        ? mixFloats(channel.from, channel.to, spring.value)
+        : channel.to
+      : radii;
+    channel.to = radii;
+
+    const shape = { type: "float" as const, usage: "dynamic" as const };
+    buffers.radiusFrom({ data: channel.from, ...shape });
+    buffers.radiusTo({ data: channel.to, ...shape });
+
+    if (animate) {
+      // eslint-disable-next-line react-hooks/immutability -- see note on springsRef
+      springs.radius = createSpring(
+        transitionDuration ?? 0.6,
+        transitionBounce ?? 0,
+        spring?.velocity ?? 0
+      );
+      drawStateRef.current.radiusT = 0;
+      runAnimation();
+    } else {
+      springs.radius = null;
+      drawStateRef.current.radiusT = 1;
+      scheduleDraw();
+    }
+  }, [
+    radii,
+    revision,
+    animated,
+    transitionDuration,
+    transitionBounce,
+    runAnimation,
+    scheduleDraw,
+    epoch,
+  ]);
+
+  // A plain effect, not a layout effect: it must run after the passive effect
+  // that creates the buffers, and unlike the label layer there is no DOM here
+  // that could paint at the wrong position in between.
+  React.useEffect(() => {
+    const buffers = buffersRef.current;
+    if (!buffers) return;
     // regl handles a Uint8ClampedArray at runtime but its types omit it, so
-    // hand it a zero-copy Uint8Array view over the same bytes.
-    const bytes = new Uint8Array(
-      colors.buffer,
-      colors.byteOffset,
-      colors.length
-    );
-    buffersRef.current?.color({ data: bytes, type: "uint8", usage: "dynamic" });
-    scheduleDraw();
-  }, [colors, revision, scheduleDraw, epoch]);
+    // work in a zero-copy Uint8Array view over the same bytes.
+    const next = colorBytes(colors);
+    const channel = colorChannel.current;
+    const springs = springsRef.current;
+    if (!springs) return;
+    const spring = springs.color;
+    const animate =
+      animated &&
+      !prefersReducedMotion() &&
+      channel.to.buffer !== next.buffer &&
+      channel.to.length === next.length;
+
+    channel.from = animate
+      ? spring
+        ? mixBytes(channel.from, channel.to, spring.value)
+        : channel.to
+      : next;
+    channel.to = next;
+
+    const shape = { type: "uint8" as const, usage: "dynamic" as const };
+    buffers.colorFrom({ data: channel.from, ...shape });
+    buffers.colorTo({ data: channel.to, ...shape });
+
+    if (animate) {
+      // eslint-disable-next-line react-hooks/immutability -- see note on springsRef
+      springs.color = createSpring(
+        transitionDuration ?? 0.6,
+        // Colour never bounces: the channels just clamp.
+        0,
+        spring?.velocity ?? 0
+      );
+      drawStateRef.current.colorT = 0;
+      runAnimation();
+    } else {
+      springs.color = null;
+      drawStateRef.current.colorT = 1;
+      scheduleDraw();
+    }
+  }, [
+    colors,
+    colorBytes,
+    revision,
+    animated,
+    transitionDuration,
+    transitionBounce,
+    runAnimation,
+    scheduleDraw,
+    epoch,
+  ]);
 
   React.useEffect(() => {
     buffersRef.current?.state({
@@ -833,76 +1206,6 @@ function UnitCanvas({
     scheduleDraw();
   }, [hullShapeData, revision, scheduleDraw, epoch]);
 
-  // The camera actually being drawn. Equal to the prop except while a
-  // transition is in flight, when the prop is the destination and this is where
-  // the spring has got to. The prop stays the only writer — these frames are
-  // derived, never authoritative.
-  const shownTransformRef = React.useRef(transform);
-  const cameraTweenRef = React.useRef<CameraTween | null>(null);
-  const animationRef = React.useRef<number | null>(null);
-  const lastFrameRef = React.useRef(0);
-
-  const labelGroupRef = React.useRef<SVGGElement>(null);
-  const labelsRef = React.useRef(labels);
-  // Declared before the camera effect below, so it is fresh when that runs.
-  useIsomorphicLayoutEffect(() => {
-    labelsRef.current = labels;
-  });
-
-  const applyCamera = React.useCallback((next: UnitCanvasTransform) => {
-    shownTransformRef.current = next;
-    drawStateRef.current.camera = [next.x, next.y, next.k];
-
-    // Labels live in the DOM, so they are moved by writing attributes rather
-    // than by re-rendering — a camera tween costs no React renders.
-    const group = labelGroupRef.current;
-    const current = labelsRef.current;
-    if (!group || !current) return;
-    for (let i = 0; i < group.children.length && i < current.length; i += 1) {
-      const node = group.children[i] as SVGTextElement;
-      node.setAttribute("x", String(current[i].x * next.k + next.x));
-      node.setAttribute("y", String(current[i].y * next.k + next.y));
-    }
-  }, []);
-
-  const runAnimation = React.useCallback(() => {
-    if (animationRef.current !== null) return;
-    lastFrameRef.current = performance.now();
-    const tick = () => {
-      const now = performance.now();
-      const dt = Math.min((now - lastFrameRef.current) / 1000, 0.1);
-      lastFrameRef.current = now;
-
-      const tween = cameraTweenRef.current;
-      let running = false;
-      if (tween) {
-        const { width, height } = sizeRef.current;
-        const settled = stepCameraTween(tween, dt);
-        applyCamera(fromView(currentView(tween), width, height));
-        if (settled) {
-          cameraTweenRef.current = null;
-        } else {
-          running = true;
-        }
-      }
-
-      draw();
-      animationRef.current = running ? requestAnimationFrame(tick) : null;
-    };
-    animationRef.current = requestAnimationFrame(tick);
-  }, [applyCamera, draw]);
-
-  // Stop the loop on unmount.
-  React.useEffect(
-    () => () => {
-      if (animationRef.current !== null) {
-        cancelAnimationFrame(animationRef.current);
-        animationRef.current = null;
-      }
-    },
-    []
-  );
-
   const { x: targetX, y: targetY, k: targetK } = transform;
   useIsomorphicLayoutEffect(() => {
     const target = { x: targetX, y: targetY, k: targetK };
@@ -918,7 +1221,7 @@ function UnitCanvas({
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-    if (!transition || reduceMotion || width === 0 || height === 0) {
+    if (!animated || reduceMotion || width === 0 || height === 0) {
       cameraTweenRef.current = null;
       applyCamera(target);
       scheduleDraw();
@@ -928,7 +1231,7 @@ function UnitCanvas({
     const tween = startCameraTween(
       toView(current, width, height),
       toView(target, width, height),
-      transition,
+      { duration: transitionDuration, bounce: transitionBounce },
       cameraTweenRef.current
     );
     cameraTweenRef.current = tween;
@@ -942,7 +1245,9 @@ function UnitCanvas({
     targetX,
     targetY,
     targetK,
-    transition,
+    animated,
+    transitionDuration,
+    transitionBounce,
     applyCamera,
     runAnimation,
     scheduleDraw,
@@ -1028,7 +1333,10 @@ function UnitCanvas({
         }
         return;
       }
-      if (!pickingEnabled || !onPickRef.current) return;
+      // The quadtree indexes the destination, so mid-flight it disagrees with
+      // what is on screen. Better to answer nothing than to answer wrongly.
+      if (!pickingEnabled || drawStateRef.current.positionT < 1) return;
+      if (!onPickRef.current) return;
       const point = pointerToLayout(event);
       if (!point) return;
       const hit = pickPoint(pickIndex, point[0], point[1]);
@@ -1071,7 +1379,7 @@ function UnitCanvas({
 
   const handlePointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLCanvasElement>) => {
-      if (!pickingEnabled) return;
+      if (!pickingEnabled || drawStateRef.current.positionT < 1) return;
       const point = pointerToLayout(event);
       if (!point) return;
       if (onPickRef.current) {
