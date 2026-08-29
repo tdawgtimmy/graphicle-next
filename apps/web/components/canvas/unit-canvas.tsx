@@ -13,6 +13,11 @@ import {
   type UnitCanvasTransform,
 } from "@/components/canvas/types";
 import {
+  buildPickIndex,
+  pickPoint,
+  toLayout,
+} from "@/components/canvas/picking";
+import {
   EDGE_FRAGMENT_SHADER,
   EDGE_VERTEX_SHADER,
   HULL_FRAGMENT_SHADER,
@@ -81,6 +86,11 @@ type UnitCanvasProps = Omit<React.ComponentProps<"div">, "children"> & {
   /**
    * Bump to force a re-upload of every buffer. Only needed when a typed array
    * is mutated in place — passing a new array is detected on its own.
+   *
+   * This is for buffers owned *outside* React — a worker client or layout
+   * module reusing its allocations across updates. Mutating an array a
+   * component itself holds trips React's compiler rules, and reallocating is
+   * both idiomatic and cheap at that scale.
    */
   revision?: number;
   /** Overrides `window.devicePixelRatio` for the backing framebuffer. */
@@ -91,6 +101,21 @@ type UnitCanvasProps = Omit<React.ComponentProps<"div">, "children"> & {
   focusRingColor?: UnitCanvasColor;
   /** Fill for cluster hulls. */
   hullColor?: UnitCanvasColor;
+
+  /**
+   * The node under the pointer, or null when there is none. Fires on
+   * `pointerdown`, and on `pointermove` only when the result changes — a hover
+   * that stays on the same node does not re-fire.
+   *
+   * Read `event.type` to tell a hover from a press. Deciding what a pick
+   * *means* is the caller's; the canvas only answers where the pointer is.
+   */
+  onPick?: (index: number | null, event: React.PointerEvent) => void;
+  /**
+   * Set false to suspend hit-testing — while a pan gesture owns the pointer,
+   * for instance. Defaults to true.
+   */
+  pickingEnabled?: boolean;
   /** Called if a WebGL context could not be created, or regl failed to start. */
   onError?: (error: unknown) => void;
 };
@@ -214,6 +239,8 @@ function UnitCanvas({
   selectedColor = SELECTED_COLOR,
   focusRingColor = FOCUS_RING_COLOR,
   hullColor = HULL_COLOR,
+  onPick,
+  pickingEnabled = true,
   onError,
   "aria-label": ariaLabel = "Unit visualization",
   ...props
@@ -787,6 +814,73 @@ function UnitCanvas({
     scheduleDraw,
   ]);
 
+  /**
+   * Rebuilt only when position, radius, or count change — that is, on layout
+   * updates, not per frame and not per pointer event.
+   */
+  const pickIndex = React.useMemo(
+    () => buildPickIndex(positions, radii, nodeCount),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [positions, radii, nodeCount, revision]
+  );
+
+  const lastPickRef = React.useRef<number | null>(null);
+  const onPickRef = React.useRef(onPick);
+  React.useEffect(() => {
+    onPickRef.current = onPick;
+  }, [onPick]);
+
+  const pointerToLayout = React.useCallback(
+    (event: React.PointerEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return null;
+      const bounds = canvas.getBoundingClientRect();
+      return toLayout(
+        transform,
+        event.clientX - bounds.left,
+        event.clientY - bounds.top
+      );
+    },
+    [transform]
+  );
+
+  const handlePointerMove = React.useCallback(
+    (event: React.PointerEvent<HTMLCanvasElement>) => {
+      if (!pickingEnabled || !onPickRef.current) return;
+      const point = pointerToLayout(event);
+      if (!point) return;
+      const hit = pickPoint(pickIndex, point[0], point[1]);
+      // Only report transitions, so a hover held over one node is one call.
+      if (hit === lastPickRef.current) return;
+      lastPickRef.current = hit;
+      onPickRef.current(hit, event);
+    },
+    [pickingEnabled, pickIndex, pointerToLayout]
+  );
+
+  const handlePointerLeave = React.useCallback(
+    (event: React.PointerEvent<HTMLCanvasElement>) => {
+      if (lastPickRef.current === null) return;
+      lastPickRef.current = null;
+      onPickRef.current?.(null, event);
+    },
+    []
+  );
+
+  const handlePointerDown = React.useCallback(
+    (event: React.PointerEvent<HTMLCanvasElement>) => {
+      if (!pickingEnabled) return;
+      const point = pointerToLayout(event);
+      if (!point) return;
+      if (onPickRef.current) {
+        const hit = pickPoint(pickIndex, point[0], point[1]);
+        lastPickRef.current = hit;
+        onPickRef.current(hit, event);
+      }
+    },
+    [pickingEnabled, pickIndex, pointerToLayout]
+  );
+
   return (
     <div
       ref={containerRef}
@@ -799,6 +893,9 @@ function UnitCanvas({
         className="absolute inset-0 block"
         role="img"
         aria-label={ariaLabel}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        onPointerDown={handlePointerDown}
       />
       {failed ? (
         <p className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted-foreground">

@@ -294,3 +294,56 @@ export const FullStack: Story = {
     states: mockStates(NODE_COUNT),
   },
 };
+
+/**
+ * Hit-testing through the component's quadtree. Hovering focuses the node under
+ * the pointer; holding space to pan suspends picking, so the two gestures never
+ * fight over the pointer.
+ *
+ * `states` is reallocated per hover here. That is the idiomatic React shape,
+ * and at one byte per node it is cheap. The `revision` escape hatch is for
+ * buffers owned *outside* React — a worker client or layout module that reuses
+ * its allocations — not for arrays a component holds.
+ */
+function PickableUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
+  const { transform, panReady, containerProps } = useCamera();
+  const [states, setStates] = React.useState(() => new Uint8Array(NODE_COUNT));
+  const [label, setLabel] = React.useState("none");
+
+  const handlePick = React.useCallback(
+    (index: number | null, event: React.PointerEvent) => {
+      // onPick already suppresses repeats, so this only runs on a change.
+      if (event.type !== "pointermove") return;
+      setStates((previous) => {
+        const next = new Uint8Array(previous.length);
+        if (index !== null) next[index] = UnitNodeState.focused;
+        return next;
+      });
+      setLabel(index === null ? "none" : `node ${index}`);
+    },
+    []
+  );
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div
+        {...containerProps}
+        className="h-[600px] w-full rounded-lg border bg-background"
+      >
+        <UnitCanvas
+          {...props}
+          transform={transform}
+          states={states}
+          pickingEnabled={!panReady}
+          onPick={handlePick}
+        />
+      </div>
+      <p className="text-sm text-muted-foreground">Hovered: {label}</p>
+    </div>
+  );
+}
+
+/** Hover to focus a node. Hold space to pan, which suspends picking. */
+export const Picking: Story = {
+  render: (args) => <PickableUnitCanvas {...args} />,
+};
