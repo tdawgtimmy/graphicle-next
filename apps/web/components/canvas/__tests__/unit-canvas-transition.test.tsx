@@ -1,17 +1,18 @@
 import * as React from "react";
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UnitCanvas } from "@/components/canvas/unit-canvas";
 import type { UnitCanvasTransform } from "@/components/canvas/types";
 
 /**
- * Exercises the camera transition through the component itself.
+ * Camera behaviour that does not need a GPU.
  *
- * jsdom has no WebGL, so regl fails to start and the canvas draws nothing —
- * but the camera path, the spring, and the label layer are all independent of
- * it. Label positions are therefore a faithful readout of the camera actually
- * on screen, frame by frame.
+ * jsdom has no WebGL, so deck.gl never starts and nothing is drawn — but the
+ * label layer is plain SVG positioned from the camera, which makes label
+ * positions a faithful readout of where the camera is. The flight itself is
+ * deck.gl's to run: see `camera-tween.test.ts` for the path maths, and
+ * Storybook for the animation.
  */
 
 const VIEWPORT = { width: 800, height: 600 };
@@ -20,32 +21,7 @@ const positions = new Float32Array([100, 100]);
 const radii = new Float32Array([5]);
 const colors = new Uint8ClampedArray([255, 0, 0, 255]);
 
-let now = 0;
-let frameCallbacks: Array<(time: number) => void> = [];
-
-/** Advances the animation loop by `frames` at 60fps. */
-function advance(frames: number) {
-  for (let i = 0; i < frames; i += 1) {
-    now += 1000 / 60;
-    const pending = frameCallbacks;
-    frameCallbacks = [];
-    act(() => {
-      for (const callback of pending) callback(now);
-    });
-  }
-}
-
 beforeEach(() => {
-  now = 0;
-  frameCallbacks = [];
-
-  vi.stubGlobal("requestAnimationFrame", (callback: (time: number) => void) => {
-    frameCallbacks.push(callback);
-    return frameCallbacks.length;
-  });
-  vi.stubGlobal("cancelAnimationFrame", () => {});
-  vi.spyOn(performance, "now").mockImplementation(() => now);
-
   // jsdom implements neither, and the component needs both to have a viewport.
   vi.stubGlobal(
     "ResizeObserver",

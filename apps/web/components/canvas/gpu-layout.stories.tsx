@@ -8,14 +8,14 @@ import DeckGL from "@deck.gl/react";
 import { BufferTransform } from "@luma.gl/engine";
 
 /**
- * SPIKE — the load-bearing question for GPU layout: can a compute pass write
- * node positions into a GPU buffer that a deck.gl layer then renders directly,
- * with no readback to the CPU?
+ * Reference implementation of the GPU layout path, kept as the starting point
+ * for the layout work rather than as a test of the unit canvas.
  *
  * The "layout" is deliberately trivial — each node relaxes toward a target with
- * a swirl, iterated on the GPU. What is being proven is the plumbing, not the
- * algorithm: transform feedback writing a buffer, ping-ponged between two
- * allocations, with a ScatterplotLayer bound straight to the current one.
+ * a swirl, iterated on the GPU. What it establishes is the plumbing: a compute
+ * pass writing a buffer, ping-ponged between two allocations, with a layer
+ * bound straight to the current one and no readback to the CPU. See
+ * `notes/adr/0002-adopt-deck-gl-and-gpu-layout.md`.
  */
 const N = 20000;
 
@@ -325,7 +325,7 @@ function GpuLayout() {
 }
 
 const meta = {
-  title: "Canvas/Spike GPU layout",
+  title: "Canvas/GPU layout",
   parameters: { layout: "padded" },
 } satisfies Meta;
 export default meta;
