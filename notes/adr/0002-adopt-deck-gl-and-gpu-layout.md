@@ -62,10 +62,11 @@ than being replaced.
 
 ### `transition` becomes a duration
 
-`transition?: number` — milliseconds, matching deck.gl's own convention, and
-omitted for an instant cut. The previous `{duration, bounce}` object is dropped:
-a single number is a simpler control, and bounce was never right for position
-or colour anyway. Internally the camera spring runs critically damped.
+A single number in milliseconds, omitted for an instant cut. The previous
+`{duration, bounce}` object is dropped: a duration is a simpler control, bounce
+was never right for position or colour, and with the flight on a fixed duration
+the calibrated spring is no longer needed — `spring.ts` is deleted and the
+flight uses a cubic in-out over the Van Wijk path.
 
 ### Why deck.gl rather than luma.gl alone
 
@@ -146,7 +147,11 @@ wrong output or a blank canvas, with nothing logged.
    `device.createBuffer({data})` cannot bind as vertex input. Positions written
    by transform feedback and read as vertex input need
    `Buffer.VERTEX | Buffer.COPY_DST | Buffer.COPY_SRC`.
-5. **Stock layers declare positions as `float64`.** `use64bitPositions()`
+5. **View-state transitions need a controller.** `transitionDuration` and
+   `transitionInterpolator` on a controlled `viewState` do nothing when
+   `controller` is false, and `onViewStateChange` never fires. Nothing warns;
+   the camera simply cuts.
+6. **Stock layers declare positions as `float64`.** `use64bitPositions()`
    returns true for `default`, `lnglat`, _and_ `cartesian`, so deck sizes an
    external buffer at 8 bytes per component and the draw fails with "Vertex
    buffer is not big enough". Binding a float32 buffer needs a subclass
