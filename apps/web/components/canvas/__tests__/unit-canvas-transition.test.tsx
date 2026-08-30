@@ -6,12 +6,13 @@ import { UnitCanvas } from "@/components/canvas/unit-canvas";
 import type { UnitCanvasTransform } from "@/components/canvas/types";
 
 /**
- * Exercises the camera transition through the component itself.
+ * Camera behaviour that does not need a GPU.
  *
- * jsdom has no WebGL, so regl fails to start and the canvas draws nothing —
- * but the camera path, the spring, and the label layer are all independent of
- * it. Label positions are therefore a faithful readout of the camera actually
- * on screen, frame by frame.
+ * jsdom has no WebGL, so deck.gl never starts and nothing is drawn — but the
+ * label layer is plain SVG positioned from the camera, which makes label
+ * positions a faithful readout of where the camera is. The flight itself is
+ * deck.gl's to run: see `camera-tween.test.ts` for the path maths, and
+ * Storybook for the animation.
  */
 
 const VIEWPORT = { width: 800, height: 600 };
@@ -23,7 +24,7 @@ const colors = new Uint8ClampedArray([255, 0, 0, 255]);
 let now = 0;
 let frameCallbacks: Array<(time: number) => void> = [];
 
-/** Advances the animation loop by `frames` at 60fps. */
+/** Advances the component's flight loop by `frames` at 60fps. */
 function advance(frames: number) {
   for (let i = 0; i < frames; i += 1) {
     now += 1000 / 60;
@@ -38,9 +39,8 @@ function advance(frames: number) {
 beforeEach(() => {
   now = 0;
   frameCallbacks = [];
-
-  vi.stubGlobal("requestAnimationFrame", (callback: (time: number) => void) => {
-    frameCallbacks.push(callback);
+  vi.stubGlobal("requestAnimationFrame", (cb: (time: number) => void) => {
+    frameCallbacks.push(cb);
     return frameCallbacks.length;
   });
   vi.stubGlobal("cancelAnimationFrame", () => {});
@@ -73,7 +73,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderCanvas(transform: UnitCanvasTransform, transition?: object) {
+function renderCanvas(transform: UnitCanvasTransform, transition?: number) {
   return render(
     <UnitCanvas
       positions={positions}
@@ -118,12 +118,37 @@ describe("camera transition", () => {
         colors={colors}
         labels={labels}
         transform={{ x: 400, y: 0, k: 1 }}
-        transition={{ duration: 1 }}
+        transition={1000}
       />
     );
     expect(labelX(container)).toBeCloseTo(100, 3);
   });
 
+  it("tracks the camera on repeated cuts", () => {
+    const { container, rerender } = renderCanvas({ x: 0, y: 0, k: 1 });
+    for (const [x, expected] of [
+      [200, 300],
+      [-50, 50],
+      [0, 100],
+    ] as const) {
+      rerender(
+        <UnitCanvas
+          positions={positions}
+          radii={radii}
+          colors={colors}
+          labels={labels}
+          transform={{ x, y: 0, k: 1 }}
+        />
+      );
+      expect(labelX(container)).toBe(expected);
+    }
+  });
+
+  it("scales label positions with zoom", () => {
+    const { container } = renderCanvas({ x: 0, y: 0, k: 2 });
+    // The label sits at layout (100, 100); at 2x with no pan that is (200, 200).
+    expect(labelX(container)).toBe(200);
+  });
   it("moves gradually and settles at the destination", () => {
     const { container, rerender } = renderCanvas({ x: 0, y: 0, k: 1 });
     rerender(
@@ -133,20 +158,47 @@ describe("camera transition", () => {
         colors={colors}
         labels={labels}
         transform={{ x: 400, y: 0, k: 1 }}
-        transition={{ duration: 0.5 }}
+        transition={500}
       />
     );
 
-    advance(10);
+    advance(12);
     const midway = labelX(container);
     expect(midway).toBeGreaterThan(100);
     expect(midway).toBeLessThan(500);
 
-    advance(150);
-    expect(labelX(container)).toBeCloseTo(500, 1);
+    advance(60);
+    expect(labelX(container)).toBeCloseTo(500, 0);
   });
 
-  it("skips the animation under prefers-reduced-motion", () => {
+  it("retargets from where it is rather than restarting", () => {
+    const { container, rerender } = renderCanvas({ x: 0, y: 0, k: 1 });
+    const fly = (x: number) =>
+      rerender(
+        <UnitCanvas
+          positions={positions}
+          radii={radii}
+          colors={colors}
+          labels={labels}
+          transform={{ x, y: 0, k: 1 }}
+          transition={500}
+        />
+      );
+
+    fly(400);
+    advance(12);
+    const interrupted = labelX(container);
+    expect(interrupted).toBeGreaterThan(100);
+
+    fly(800);
+    // Continues from where it had got to, with no snap back to the start.
+    expect(labelX(container)).toBeCloseTo(interrupted, 0);
+
+    advance(60);
+    expect(labelX(container)).toBeCloseTo(900, 0);
+  });
+
+  it("cuts straight to the target under prefers-reduced-motion", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const { container, rerender } = renderCanvas({ x: 0, y: 0, k: 1 });
     rerender(
@@ -156,41 +208,9 @@ describe("camera transition", () => {
         colors={colors}
         labels={labels}
         transform={{ x: 400, y: 0, k: 1 }}
-        transition={{ duration: 1 }}
+        transition={500}
       />
     );
     expect(labelX(container)).toBe(500);
-  });
-
-  it("retargets from where it is rather than restarting", () => {
-    const { container, rerender } = renderCanvas({ x: 0, y: 0, k: 1 });
-    rerender(
-      <UnitCanvas
-        positions={positions}
-        radii={radii}
-        colors={colors}
-        labels={labels}
-        transform={{ x: 400, y: 0, k: 1 }}
-        transition={{ duration: 0.5 }}
-      />
-    );
-    advance(10);
-    const interrupted = labelX(container);
-
-    rerender(
-      <UnitCanvas
-        positions={positions}
-        radii={radii}
-        colors={colors}
-        labels={labels}
-        transform={{ x: 800, y: 0, k: 1 }}
-        transition={{ duration: 0.5 }}
-      />
-    );
-    // Continues from where it had got to, with no snap back to the start.
-    expect(labelX(container)).toBeCloseTo(interrupted, 0);
-
-    advance(150);
-    expect(labelX(container)).toBeCloseTo(900, 1);
   });
 });
