@@ -263,8 +263,15 @@ export const PartialCount: Story = {
 /** 150k nodes in a single instanced draw call. */
 export const Dense: Story = {
   args: (() => {
+    // Only the canvas props — mockUnits also returns cluster metadata, and
+    // spreading that whole object lands unknown attributes on the root element.
     const dense = mockUnits(150000, 8);
-    return { ...dense, states: mockStates(150000) };
+    return {
+      positions: dense.positions,
+      radii: dense.radii,
+      colors: dense.colors,
+      states: mockStates(150000),
+    };
   })(),
 };
 

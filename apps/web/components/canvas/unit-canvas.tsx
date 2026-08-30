@@ -4,7 +4,10 @@ import * as React from "react";
 import { OrthographicView, type OrthographicViewState } from "@deck.gl/core";
 import DeckGL from "@deck.gl/react";
 
-import { VAN_WIJK } from "@/components/canvas/camera-tween";
+import {
+  createCameraFlight,
+  type CameraFlight,
+} from "@/components/canvas/camera-tween";
 import {
   buildPickIndex,
   pickPoint,
@@ -196,7 +199,25 @@ function UnitCanvas({
   "aria-label": ariaLabel = "Unit visualization",
   ...props
 }: UnitCanvasProps) {
+  const rootRef = React.useRef<HTMLDivElement>(null);
   const [size, setSize] = React.useState({ width: 0, height: 0 });
+
+  // Measured here rather than taken from deck.gl's `onResize`: the camera maths
+  // needs a viewport before the first frame, and `onResize` only arrives once a
+  // GPU device is up.
+  React.useEffect(() => {
+    const element = rootRef.current;
+    if (!element) return;
+    const measure = () =>
+      setSize({
+        width: element.clientWidth,
+        height: element.clientHeight,
+      });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const nodeCount = Math.max(
     0,
@@ -537,32 +558,98 @@ function UnitCanvas({
 
   /**
    * The camera actually on screen. Equal to the prop except mid-flight, when
-   * the prop is the destination and deck.gl is somewhere along the path.
+   * the prop is the destination and this is somewhere along the path.
    */
+  const [shownCamera, setShownCamera] = React.useState(transform);
   const shownCameraRef = React.useRef(transform);
+  const flightRef = React.useRef<{
+    flight: CameraFlight;
+    startedAt: number;
+  } | null>(null);
+  const flightFrameRef = React.useRef<number | null>(null);
 
-  const handleViewStateChange = React.useCallback(
-    ({ viewState: next }: { viewState: OrthographicViewState }) => {
-      const k = Math.pow(2, next.zoom as number);
-      const target = next.target as number[];
-      const camera = {
-        k,
-        x: size.width / 2 - target[0] * k,
-        y: size.height / 2 - target[1] * k,
-      };
+  const applyCamera = React.useCallback(
+    (camera: UnitCanvasTransform) => {
       shownCameraRef.current = camera;
+      setShownCamera(camera);
       positionLabels(camera);
     },
-    [positionLabels, size.width, size.height]
+    [positionLabels]
   );
 
-  // React has just rendered the labels at the destination. Without a
-  // transition that is correct; with one, hold them where the camera actually
-  // is until deck.gl reports its first interpolated frame.
+  // Start, retarget, or cut, depending on whether a transition is configured.
+  // Runs before paint so a starting flight never shows a frame at its
+  // destination.
+  const { x: targetX, y: targetY, k: targetK } = transform;
   useIsomorphicLayoutEffect(() => {
-    if (!transition) shownCameraRef.current = transform;
-    positionLabels(shownCameraRef.current);
-  });
+    const target = { x: targetX, y: targetY, k: targetK };
+    const current = shownCameraRef.current;
+    const settled =
+      current.x === target.x &&
+      current.y === target.y &&
+      current.k === target.k;
+    if (settled && !flightRef.current) return;
+
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
+        false);
+
+    if (!transition || reduceMotion || size.width === 0 || size.height === 0) {
+      flightRef.current = null;
+      applyCamera(target);
+      return;
+    }
+
+    flightRef.current = {
+      flight: createCameraFlight(
+        current,
+        target,
+        size.width,
+        size.height,
+        transition
+      ),
+      startedAt: performance.now(),
+    };
+    // Frame zero immediately, so the labels never flash at the destination.
+    applyCamera(current);
+
+    if (flightFrameRef.current !== null) return;
+    const tick = () => {
+      const active = flightRef.current;
+      if (!active) {
+        flightFrameRef.current = null;
+        return;
+      }
+      const elapsed = performance.now() - active.startedAt;
+      applyCamera(active.flight.at(elapsed));
+      if (elapsed >= active.flight.duration) {
+        flightRef.current = null;
+        flightFrameRef.current = null;
+        return;
+      }
+      flightFrameRef.current = requestAnimationFrame(tick);
+    };
+    flightFrameRef.current = requestAnimationFrame(tick);
+  }, [
+    targetX,
+    targetY,
+    targetK,
+    transition,
+    size.width,
+    size.height,
+    applyCamera,
+  ]);
+
+  React.useEffect(
+    () => () => {
+      if (flightFrameRef.current !== null) {
+        cancelAnimationFrame(flightFrameRef.current);
+        flightFrameRef.current = null;
+      }
+    },
+    []
+  );
 
   /**
    * The camera is a prop, so the view state is fully controlled and deck.gl's
@@ -572,25 +659,18 @@ function UnitCanvas({
   const viewState: OrthographicViewState = React.useMemo(
     () => ({
       target: [
-        (size.width / 2 - transform.x) / transform.k,
-        (size.height / 2 - transform.y) / transform.k,
+        (size.width / 2 - shownCamera.x) / shownCamera.k,
+        (size.height / 2 - shownCamera.y) / shownCamera.k,
         0,
       ],
-      zoom: Math.log2(transform.k),
-      // deck.gl runs the transition itself, so a camera flight costs no React
-      // renders. The path is Van Wijk's rather than deck's linear default.
-      ...(transition
-        ? {
-            transitionDuration: transition,
-            transitionInterpolator: VAN_WIJK,
-          }
-        : {}),
+      zoom: Math.log2(shownCamera.k),
     }),
-    [size.width, size.height, transform.x, transform.y, transform.k, transition]
+    [size.width, size.height, shownCamera.x, shownCamera.y, shownCamera.k]
   );
 
   return (
     <div
+      ref={rootRef}
       data-slot="unit-canvas"
       className={cn("relative h-full w-full overflow-hidden", className)}
       role="img"
@@ -609,8 +689,6 @@ function UnitCanvas({
          * nothing renders.
          */
         deviceProps={{ debug: false, debugGPUTime: false }}
-        onResize={setSize}
-        onViewStateChange={handleViewStateChange}
         onError={onError}
         style={{
           position: "absolute",

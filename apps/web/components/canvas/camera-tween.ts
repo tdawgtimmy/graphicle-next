@@ -1,5 +1,6 @@
-import { TransitionInterpolator } from "@deck.gl/core";
 import { interpolateZoom } from "d3-interpolate";
+
+import type { UnitCanvasTransform } from "@/components/canvas/types";
 
 /**
  * A camera pose in the form `d3.interpolateZoom` works in: a centre in layout
@@ -7,66 +8,77 @@ import { interpolateZoom } from "d3-interpolate";
  */
 type View = [number, number, number];
 
+function toView(
+  transform: UnitCanvasTransform,
+  width: number,
+  height: number
+): View {
+  return [
+    (width / 2 - transform.x) / transform.k,
+    (height / 2 - transform.y) / transform.k,
+    width / transform.k,
+  ];
+}
+
+function fromView(
+  view: View,
+  width: number,
+  height: number
+): UnitCanvasTransform {
+  const k = width / view[2];
+  return { k, x: width / 2 - view[0] * k, y: height / 2 - view[1] * k };
+}
+
+/** Cubic in-out. */
+function ease(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+type CameraFlight = {
+  /** The camera at `elapsed` milliseconds in. */
+  at: (elapsed: number) => UnitCanvasTransform;
+  /** Milliseconds. */
+  duration: number;
+};
+
 /**
- * Smooth zooming and panning along Van Wijk & Nuij's path.
+ * A camera move along Van Wijk & Nuij's smooth zooming and panning path.
  *
- * Linear interpolation of an orthographic view state — which is what deck.gl's
- * `LinearInterpolator` does — looks wrong whenever the start and end viewports
- * do not overlap: the content appears to accelerate as it zooms, and a long
- * move slews sideways at magnification instead of pulling back. Van Wijk solves
- * for a path of constant *perceived* velocity, which produces the "pull back,
- * travel, drop in" arc instead.
+ * Interpolating `{x, y, k}` linearly looks wrong whenever the start and end
+ * viewports do not overlap: the content appears to accelerate as it zooms, and
+ * a long move slews sideways at magnification instead of pulling back. Van Wijk
+ * solves for a path of constant *perceived* velocity, producing the "pull back,
+ * travel, drop in" arc instead. `d3.interpolateZoom` implements it.
  *
- * `d3.interpolateZoom` interpolates views rather than view states, so the
- * conversion happens here. deck.gl's orthographic `zoom` is log2 of scale, and
- * `target` is the layout point at the viewport centre.
+ * The canvas runs this itself rather than handing it to deck.gl. deck.gl's own
+ * view-state transitions are implemented by its `Controller`, and this canvas
+ * has none — the camera is a prop and gestures live in `useCamera`, so
+ * `controller` is false and nothing would drive a transition.
+ *
+ * Retargeting mid-flight starts a fresh path from wherever the camera is, which
+ * is position-continuous but not velocity-continuous. With a duration-based
+ * ease that is the expected behaviour, and it keeps `transition` a single
+ * number rather than a spring to tune.
  */
-class VanWijkInterpolator extends TransitionInterpolator {
-  constructor() {
-    super({
-      compare: ["target", "zoom"],
-      extract: ["target", "zoom", "width", "height"],
-      required: ["target", "zoom", "width", "height"],
-    });
-  }
-
-  interpolateProps(
-    startProps: Record<string, unknown>,
-    endProps: Record<string, unknown>,
-    t: number
-  ): Record<string, unknown> {
-    const width = startProps.width as number;
-    const start = toView(startProps, width);
-    const end = toView(endProps, width);
-    const view = interpolateZoom(start, end)(t);
-    return {
-      target: [view[0], view[1], 0],
-      zoom: Math.log2(width / view[2]),
-    };
-  }
-
-  /**
-   * The path's own natural duration, so a longer flight takes proportionally
-   * longer. deck.gl only consults this when `transitionDuration: 'auto'`.
-   */
-  getDuration(
-    startProps: Record<string, unknown>,
-    endProps: Record<string, unknown>
-  ): number {
-    const width = startProps.width as number;
-    return interpolateZoom(toView(startProps, width), toView(endProps, width))
-      .duration;
-  }
+function createCameraFlight(
+  from: UnitCanvasTransform,
+  to: UnitCanvasTransform,
+  width: number,
+  height: number,
+  duration: number
+): CameraFlight {
+  const path = interpolateZoom(
+    toView(from, width, height),
+    toView(to, width, height)
+  );
+  return {
+    duration,
+    at: (elapsed) => {
+      const t = Math.min(1, Math.max(0, elapsed / duration));
+      return fromView(path(ease(t)) as View, width, height);
+    },
+  };
 }
 
-function toView(props: Record<string, unknown>, width: number): View {
-  const target = props.target as number[];
-  const zoom = props.zoom as number;
-  return [target[0], target[1], width / Math.pow(2, zoom)];
-}
-
-/** One instance is enough — the interpolator holds no per-transition state. */
-const VAN_WIJK = new VanWijkInterpolator();
-
-export { VanWijkInterpolator, VAN_WIJK };
-export type { View };
+export { createCameraFlight, toView, fromView, ease };
+export type { View, CameraFlight };

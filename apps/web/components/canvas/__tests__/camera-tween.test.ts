@@ -1,82 +1,93 @@
 import { describe, expect, it } from "vitest";
 
-import { VAN_WIJK } from "@/components/canvas/camera-tween";
+import {
+  createCameraFlight,
+  fromView,
+  toView,
+} from "@/components/canvas/camera-tween";
 
-/**
- * The interpolator is pure, so it is tested directly. The animation itself is
- * deck.gl's to run and needs a GPU, so it is verified in the browser rather
- * than here.
- */
-const at = (
-  start: { target: number[]; zoom: number },
-  end: { target: number[]; zoom: number },
-  t: number,
-  width = 800
-) =>
-  VAN_WIJK.interpolateProps(
-    { ...start, width, height: 600 },
-    { ...end, width, height: 600 },
-    t
-  ) as { target: number[]; zoom: number };
+const WIDTH = 800;
+const HEIGHT = 600;
+const HERE = { x: 0, y: 0, k: 1 };
 
-const HERE = { target: [0, 0, 0], zoom: 0 };
+describe("toView / fromView", () => {
+  it("round-trips a transform", () => {
+    const transform = { x: -120, y: 45, k: 2.5 };
+    const back = fromView(toView(transform, WIDTH, HEIGHT), WIDTH, HEIGHT);
+    expect(back.x).toBeCloseTo(transform.x, 6);
+    expect(back.y).toBeCloseTo(transform.y, 6);
+    expect(back.k).toBeCloseTo(transform.k, 6);
+  });
 
-describe("VanWijkInterpolator", () => {
+  it("puts the view centre at the middle of the viewport", () => {
+    const transform = fromView([100, 50, 400], WIDTH, HEIGHT);
+    expect(100 * transform.k + transform.x).toBeCloseTo(WIDTH / 2, 6);
+    expect(50 * transform.k + transform.y).toBeCloseTo(HEIGHT / 2, 6);
+  });
+});
+
+describe("createCameraFlight", () => {
+  const flightTo = (to: { x: number; y: number; k: number }, duration = 1000) =>
+    createCameraFlight(HERE, to, WIDTH, HEIGHT, duration);
+
   it("lands exactly on the endpoints", () => {
-    const there = { target: [5000, 2000, 0], zoom: 3 };
-    const start = at(HERE, there, 0);
-    expect(start.target[0]).toBeCloseTo(0, 6);
-    expect(start.zoom).toBeCloseTo(0, 6);
+    const to = { x: -3000, y: -1200, k: 4 };
+    const flight = flightTo(to);
 
-    const end = at(HERE, there, 1);
-    expect(end.target[0]).toBeCloseTo(5000, 3);
-    expect(end.target[1]).toBeCloseTo(2000, 3);
-    expect(end.zoom).toBeCloseTo(3, 6);
+    const start = flight.at(0);
+    expect(start.x).toBeCloseTo(HERE.x, 3);
+    expect(start.k).toBeCloseTo(HERE.k, 6);
+
+    const end = flight.at(1000);
+    expect(end.x).toBeCloseTo(to.x, 3);
+    expect(end.y).toBeCloseTo(to.y, 3);
+    expect(end.k).toBeCloseTo(to.k, 6);
+  });
+
+  it("clamps past the duration rather than overshooting", () => {
+    const to = { x: -3000, y: -1200, k: 4 };
+    const flight = flightTo(to);
+    expect(flight.at(99999).k).toBeCloseTo(to.k, 6);
+    expect(flight.at(-50).k).toBeCloseTo(HERE.k, 6);
   });
 
   it("pulls back between distant viewports rather than slewing across", () => {
     // The Van Wijk signature: a move between viewports that do not overlap
-    // zooms out on the way. Linear interpolation would hold zoom flat at 4.
-    const there = { target: [40000, 0, 0], zoom: 4 };
-    const midway = at({ ...HERE, zoom: 4 }, there, 0.5);
-    expect(midway.zoom).toBeLessThan(4 - 1);
+    // zooms out on the way. Linear interpolation would hold k at 4 throughout.
+    const zoomedIn = { x: 0, y: 0, k: 4 };
+    const farAway = { x: -160000, y: 0, k: 4 };
+    const flight = createCameraFlight(zoomedIn, farAway, WIDTH, HEIGHT, 1000);
+    expect(flight.at(500).k).toBeLessThan(zoomedIn.k / 2);
   });
 
   it("does not pull back when the move is small", () => {
-    // Within a screen or so, the path is essentially a straight pan.
-    const there = { target: [100, 0, 0], zoom: 0 };
-    const midway = at(HERE, there, 0.5);
-    expect(midway.zoom).toBeCloseTo(0, 1);
-    expect(midway.target[0]).toBeGreaterThan(0);
-    expect(midway.target[0]).toBeLessThan(100);
+    const flight = flightTo({ x: -100, y: 0, k: 1 });
+    const midway = flight.at(500);
+    expect(midway.k).toBeCloseTo(1, 1);
+    expect(midway.x).toBeLessThan(0);
+    expect(midway.x).toBeGreaterThan(-100);
   });
 
-  it("moves monotonically along the path", () => {
-    const there = { target: [1000, 0, 0], zoom: 0 };
-    const xs = [0, 0.25, 0.5, 0.75, 1].map((t) => at(HERE, there, t).target[0]);
-    for (let i = 1; i < xs.length; i += 1) {
-      expect(xs[i]).toBeGreaterThan(xs[i - 1]);
+  it("moves the view centre monotonically along the path", () => {
+    // The transform's own x is *not* monotonic on a path that zooms out —
+    // pulling back raises x even as the centre travels. The view centre is the
+    // thing that moves steadily.
+    const flight = flightTo({ x: -1000, y: 0, k: 1 });
+    const centres = [0, 250, 500, 750, 1000].map(
+      (t) => toView(flight.at(t), WIDTH, HEIGHT)[0]
+    );
+    for (let i = 1; i < centres.length; i += 1) {
+      expect(centres[i]).toBeGreaterThan(centres[i - 1]);
     }
   });
 
-  it("reports a longer natural duration for a longer flight", () => {
-    const near = VAN_WIJK.getDuration(
-      { ...HERE, width: 800, height: 600 },
-      { target: [200, 0, 0], zoom: 0, width: 800, height: 600 }
-    );
-    const far = VAN_WIJK.getDuration(
-      { ...HERE, width: 800, height: 600 },
-      { target: [40000, 0, 0], zoom: 0, width: 800, height: 600 }
-    );
-    expect(far).toBeGreaterThan(near);
-  });
-
-  it("treats equal-zoom, equal-target views as no transition", () => {
-    expect(VAN_WIJK.arePropsEqual(HERE, { target: [0, 0, 0], zoom: 0 })).toBe(
-      true
-    );
-    expect(VAN_WIJK.arePropsEqual(HERE, { target: [1, 0, 0], zoom: 0 })).toBe(
-      false
-    );
+  it("eases in and out rather than moving linearly", () => {
+    const flight = flightTo({ x: -1000, y: 0, k: 1 });
+    const travelled = (t: number) =>
+      toView(flight.at(t), WIDTH, HEIGHT)[0] - toView(HERE, WIDTH, HEIGHT)[0];
+    // A cubic in-out covers well under a quarter of the path in the first
+    // quarter of the time, and is symmetric about the midpoint.
+    expect(travelled(250)).toBeLessThan(travelled(1000) * 0.25);
+    expect(travelled(500)).toBeCloseTo(travelled(1000) / 2, 0);
   });
 });
