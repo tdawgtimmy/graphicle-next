@@ -106,9 +106,13 @@ type UnitCanvasProps = Omit<React.ComponentProps<"div">, "children"> & {
    */
   onPick?: (index: number | null, event: React.PointerEvent) => void;
   /**
-   * Every node whose center falls inside a dragged rectangle. Supplying this
-   * enables the brush; a drag shorter than a few pixels is a click and reports
-   * nothing.
+   * Every node whose center falls inside the dragged rectangle. Supplying this
+   * enables the brush.
+   *
+   * Fires continuously while dragging, coalesced to one call per frame, so the
+   * caller can show what is being selected as the rectangle is drawn — and
+   * again on release with the final rectangle. A drag shorter than a few pixels
+   * is a click and reports nothing at all.
    */
   onPickRange?: (indices: Uint32Array) => void;
   /**
@@ -136,6 +140,9 @@ const FOCUS_RING_COLOR: UnitCanvasColor = [0xff, 0xff, 0xff, 0xff];
 const HULL_COLOR: UnitCanvasColor = [0, 0, 0, 0.65 * 255];
 
 const IDENTITY_TRANSFORM: UnitCanvasTransform = { x: 0, y: 0, k: 1 };
+
+/** A drag shorter than this in both axes is a click, not a brush. */
+const BRUSH_THRESHOLD = 3;
 
 /**
  * Label positions have to be corrected before paint, or a starting transition
@@ -363,6 +370,18 @@ function UnitCanvas({
   });
   const lastPickRef = React.useRef<number | null>(null);
   const brushingRef = React.useRef(false);
+  // The live rectangle, kept alongside the state copy so the frame-coalesced
+  // range query always reads the newest one rather than a render-old closure.
+  const brushRectRef = React.useRef<{
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+  } | null>(null);
+  // Latches once the drag passes the click threshold, so pulling back inside it
+  // keeps reporting rather than silently stranding the previous selection.
+  const brushLatchedRef = React.useRef(false);
+  const rangeFrameRef = React.useRef<number | null>(null);
   const [brush, setBrush] = React.useState<{
     x0: number;
     y0: number;
@@ -384,15 +403,49 @@ function UnitCanvas({
     return [event.clientX - bounds.left, event.clientY - bounds.top] as const;
   }, []);
 
+  /** Runs the range query and reports it, at most once per frame. */
+  const emitRange = React.useCallback(() => {
+    if (rangeFrameRef.current !== null) return;
+    rangeFrameRef.current = requestAnimationFrame(() => {
+      rangeFrameRef.current = null;
+      const rect = brushRectRef.current;
+      if (!rect || !brushLatchedRef.current) return;
+      const start = toLayout(transform, rect.x0, rect.y0);
+      const end = toLayout(transform, rect.x1, rect.y1);
+      onPickRangeRef.current?.(
+        pickRange(pickIndex, start[0], start[1], end[0], end[1])
+      );
+    });
+  }, [pickIndex, transform]);
+
+  React.useEffect(
+    () => () => {
+      if (rangeFrameRef.current !== null) {
+        cancelAnimationFrame(rangeFrameRef.current);
+        rangeFrameRef.current = null;
+      }
+    },
+    []
+  );
+
   const handlePointerMove = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       const point = pointerToCanvas(event);
       if (!point) return;
 
       if (brushingRef.current) {
-        setBrush((previous) =>
-          previous ? { ...previous, x1: point[0], y1: point[1] } : previous
-        );
+        const rect = brushRectRef.current;
+        if (!rect) return;
+        const next = { ...rect, x1: point[0], y1: point[1] };
+        brushRectRef.current = next;
+        setBrush(next);
+        if (
+          Math.abs(next.x1 - next.x0) >= BRUSH_THRESHOLD ||
+          Math.abs(next.y1 - next.y0) >= BRUSH_THRESHOLD
+        ) {
+          brushLatchedRef.current = true;
+        }
+        emitRange();
         return;
       }
       if (!pickingEnabled || !onPickRef.current) return;
@@ -403,7 +456,7 @@ function UnitCanvas({
       lastPickRef.current = hit;
       onPickRef.current(hit, event);
     },
-    [pickingEnabled, pickIndex, pointerToCanvas, transform]
+    [pickingEnabled, pickIndex, pointerToCanvas, transform, emitRange]
   );
 
   const handlePointerDown = React.useCallback(
@@ -419,8 +472,11 @@ function UnitCanvas({
         onPickRef.current(hit, event);
       }
       if (onPickRangeRef.current && event.button === 0) {
+        const rect = { x0: point[0], y0: point[1], x1: point[0], y1: point[1] };
         brushingRef.current = true;
-        setBrush({ x0: point[0], y0: point[1], x1: point[0], y1: point[1] });
+        brushLatchedRef.current = false;
+        brushRectRef.current = rect;
+        setBrush(rect);
         event.currentTarget.setPointerCapture(event.pointerId);
       }
     },
@@ -430,20 +486,28 @@ function UnitCanvas({
   const handlePointerUp = React.useCallback(() => {
     if (!brushingRef.current) return;
     brushingRef.current = false;
-    const rect = brush;
+    const rect = brushRectRef.current;
+    const latched = brushLatchedRef.current;
+    brushRectRef.current = null;
+    brushLatchedRef.current = false;
     setBrush(null);
     // Pointer capture releases itself on pointerup and pointercancel.
-    if (!rect) return;
-    // A drag this short is a click, not a brush.
-    if (Math.abs(rect.x1 - rect.x0) < 3 && Math.abs(rect.y1 - rect.y0) < 3) {
-      return;
+
+    // Drop any frame still pending so the final rectangle is what lands, not
+    // whatever the last coalesced move happened to hold.
+    if (rangeFrameRef.current !== null) {
+      cancelAnimationFrame(rangeFrameRef.current);
+      rangeFrameRef.current = null;
     }
+    // A drag that never passed the threshold is a click, not a brush.
+    if (!rect || !latched) return;
+
     const start = toLayout(transform, rect.x0, rect.y0);
     const end = toLayout(transform, rect.x1, rect.y1);
     onPickRangeRef.current?.(
       pickRange(pickIndex, start[0], start[1], end[0], end[1])
     );
-  }, [brush, pickIndex, transform]);
+  }, [pickIndex, transform]);
 
   const handlePointerLeave = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
