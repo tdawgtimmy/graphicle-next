@@ -73,7 +73,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderCanvas(transform: UnitCanvasTransform, transition?: object) {
+function renderCanvas(transform: UnitCanvasTransform, transition?: number) {
   return render(
     <UnitCanvas
       positions={positions}
@@ -118,79 +118,35 @@ describe("camera transition", () => {
         colors={colors}
         labels={labels}
         transform={{ x: 400, y: 0, k: 1 }}
-        transition={{ duration: 1 }}
+        transition={1000}
       />
     );
     expect(labelX(container)).toBeCloseTo(100, 3);
   });
 
-  it("moves gradually and settles at the destination", () => {
+  it("tracks the camera on repeated cuts", () => {
     const { container, rerender } = renderCanvas({ x: 0, y: 0, k: 1 });
-    rerender(
-      <UnitCanvas
-        positions={positions}
-        radii={radii}
-        colors={colors}
-        labels={labels}
-        transform={{ x: 400, y: 0, k: 1 }}
-        transition={{ duration: 0.5 }}
-      />
-    );
-
-    advance(10);
-    const midway = labelX(container);
-    expect(midway).toBeGreaterThan(100);
-    expect(midway).toBeLessThan(500);
-
-    advance(150);
-    expect(labelX(container)).toBeCloseTo(500, 1);
+    for (const [x, expected] of [
+      [200, 300],
+      [-50, 50],
+      [0, 100],
+    ] as const) {
+      rerender(
+        <UnitCanvas
+          positions={positions}
+          radii={radii}
+          colors={colors}
+          labels={labels}
+          transform={{ x, y: 0, k: 1 }}
+        />
+      );
+      expect(labelX(container)).toBe(expected);
+    }
   });
 
-  it("skips the animation under prefers-reduced-motion", () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const { container, rerender } = renderCanvas({ x: 0, y: 0, k: 1 });
-    rerender(
-      <UnitCanvas
-        positions={positions}
-        radii={radii}
-        colors={colors}
-        labels={labels}
-        transform={{ x: 400, y: 0, k: 1 }}
-        transition={{ duration: 1 }}
-      />
-    );
-    expect(labelX(container)).toBe(500);
-  });
-
-  it("retargets from where it is rather than restarting", () => {
-    const { container, rerender } = renderCanvas({ x: 0, y: 0, k: 1 });
-    rerender(
-      <UnitCanvas
-        positions={positions}
-        radii={radii}
-        colors={colors}
-        labels={labels}
-        transform={{ x: 400, y: 0, k: 1 }}
-        transition={{ duration: 0.5 }}
-      />
-    );
-    advance(10);
-    const interrupted = labelX(container);
-
-    rerender(
-      <UnitCanvas
-        positions={positions}
-        radii={radii}
-        colors={colors}
-        labels={labels}
-        transform={{ x: 800, y: 0, k: 1 }}
-        transition={{ duration: 0.5 }}
-      />
-    );
-    // Continues from where it had got to, with no snap back to the start.
-    expect(labelX(container)).toBeCloseTo(interrupted, 0);
-
-    advance(150);
-    expect(labelX(container)).toBeCloseTo(900, 1);
+  it("scales label positions with zoom", () => {
+    const { container } = renderCanvas({ x: 0, y: 0, k: 2 });
+    // The label sits at layout (100, 100); at 2x with no pan that is (200, 200).
+    expect(labelX(container)).toBe(200);
   });
 });

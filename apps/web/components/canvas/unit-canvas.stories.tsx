@@ -454,7 +454,7 @@ function FlyToUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
         <UnitCanvas
           {...props}
           transform={transform}
-          transition={{ duration: 1.1 }}
+          transition={1100}
           labels={clusterLabels}
         />
       </div>
@@ -520,7 +520,7 @@ function TweenedUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
           positions={layouts[layout].positions}
           radii={layouts[layout].radii}
           colors={palettes[palette]}
-          transition={{ duration: 1 }}
+          transition={1000}
         />
       </div>
     </div>

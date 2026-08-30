@@ -1,189 +1,82 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  currentView,
-  fromView,
-  perceptualTangent,
-  startCameraTween,
-  stepCameraTween,
-  toView,
-  type View,
-} from "@/components/canvas/camera-tween";
+import { VAN_WIJK } from "@/components/canvas/camera-tween";
 
-const WIDTH = 800;
-const HEIGHT = 600;
+/**
+ * The interpolator is pure, so it is tested directly. The animation itself is
+ * deck.gl's to run and needs a GPU, so it is verified in the browser rather
+ * than here.
+ */
+const at = (
+  start: { target: number[]; zoom: number },
+  end: { target: number[]; zoom: number },
+  t: number,
+  width = 800
+) =>
+  VAN_WIJK.interpolateProps(
+    { ...start, width, height: 600 },
+    { ...end, width, height: 600 },
+    t
+  ) as { target: number[]; zoom: number };
 
-/** Runs the spring at 60fps for at most `seconds`, returning frames elapsed. */
-function settle(
-  tween: ReturnType<typeof startCameraTween>,
-  seconds = 10
-): number {
-  const dt = 1 / 60;
-  let frames = 0;
-  while (frames < seconds * 60) {
-    frames += 1;
-    if (stepCameraTween(tween, dt)) return frames;
-  }
-  return frames;
-}
+const HERE = { target: [0, 0, 0], zoom: 0 };
 
-describe("toView / fromView", () => {
-  it("round-trips a transform", () => {
-    const transform = { x: -120, y: 45, k: 2.5 };
-    const view = toView(transform, WIDTH, HEIGHT);
-    const back = fromView(view, WIDTH, HEIGHT);
-    expect(back.x).toBeCloseTo(transform.x, 6);
-    expect(back.y).toBeCloseTo(transform.y, 6);
-    expect(back.k).toBeCloseTo(transform.k, 6);
+describe("VanWijkInterpolator", () => {
+  it("lands exactly on the endpoints", () => {
+    const there = { target: [5000, 2000, 0], zoom: 3 };
+    const start = at(HERE, there, 0);
+    expect(start.target[0]).toBeCloseTo(0, 6);
+    expect(start.zoom).toBeCloseTo(0, 6);
+
+    const end = at(HERE, there, 1);
+    expect(end.target[0]).toBeCloseTo(5000, 3);
+    expect(end.target[1]).toBeCloseTo(2000, 3);
+    expect(end.zoom).toBeCloseTo(3, 6);
   });
 
-  it("puts the view center at the middle of the viewport", () => {
-    // A layout point at the view's center should land on the screen's center.
-    const view: View = [100, 50, 400];
-    const transform = fromView(view, WIDTH, HEIGHT);
-    expect(100 * transform.k + transform.x).toBeCloseTo(WIDTH / 2, 6);
-    expect(50 * transform.k + transform.y).toBeCloseTo(HEIGHT / 2, 6);
-  });
-});
-
-describe("stepCameraTween", () => {
-  it("settles at the target", () => {
-    const tween = startCameraTween([0, 0, 800], [500, 500, 200], {}, null);
-    const frames = settle(tween);
-    expect(frames).toBeLessThan(600);
-    expect(tween.spring.value).toBe(1);
-    expect(currentView(tween)[0]).toBeCloseTo(500, 3);
-    expect(currentView(tween)[2]).toBeCloseTo(200, 3);
+  it("pulls back between distant viewports rather than slewing across", () => {
+    // The Van Wijk signature: a move between viewports that do not overlap
+    // zooms out on the way. Linear interpolation would hold zoom flat at 4.
+    const there = { target: [40000, 0, 0], zoom: 4 };
+    const midway = at({ ...HERE, zoom: 4 }, there, 0.5);
+    expect(midway.zoom).toBeLessThan(4 - 1);
   });
 
-  it("does not overshoot when critically damped", () => {
-    const tween = startCameraTween(
-      [0, 0, 800],
-      [500, 0, 800],
-      { duration: 0.5, bounce: 0 },
-      null
-    );
-    let peak = 0;
-    for (let i = 0; i < 300; i += 1) {
-      if (stepCameraTween(tween, 1 / 60)) break;
-      peak = Math.max(peak, tween.spring.value);
+  it("does not pull back when the move is small", () => {
+    // Within a screen or so, the path is essentially a straight pan.
+    const there = { target: [100, 0, 0], zoom: 0 };
+    const midway = at(HERE, there, 0.5);
+    expect(midway.zoom).toBeCloseTo(0, 1);
+    expect(midway.target[0]).toBeGreaterThan(0);
+    expect(midway.target[0]).toBeLessThan(100);
+  });
+
+  it("moves monotonically along the path", () => {
+    const there = { target: [1000, 0, 0], zoom: 0 };
+    const xs = [0, 0.25, 0.5, 0.75, 1].map((t) => at(HERE, there, t).target[0]);
+    for (let i = 1; i < xs.length; i += 1) {
+      expect(xs[i]).toBeGreaterThan(xs[i - 1]);
     }
-    expect(peak).toBeLessThanOrEqual(1.0001);
   });
 
-  it("overshoots when given bounce", () => {
-    const tween = startCameraTween(
-      [0, 0, 800],
-      [500, 0, 800],
-      { duration: 0.5, bounce: 0.6 },
-      null
+  it("reports a longer natural duration for a longer flight", () => {
+    const near = VAN_WIJK.getDuration(
+      { ...HERE, width: 800, height: 600 },
+      { target: [200, 0, 0], zoom: 0, width: 800, height: 600 }
     );
-    let peak = 0;
-    for (let i = 0; i < 300; i += 1) {
-      if (stepCameraTween(tween, 1 / 60)) break;
-      peak = Math.max(peak, tween.spring.value);
-    }
-    expect(peak).toBeGreaterThan(1);
-  });
-
-  it("takes longer with a longer duration", () => {
-    const quick = startCameraTween(
-      [0, 0, 800],
-      [500, 500, 200],
-      { duration: 0.25 },
-      null
+    const far = VAN_WIJK.getDuration(
+      { ...HERE, width: 800, height: 600 },
+      { target: [40000, 0, 0], zoom: 0, width: 800, height: 600 }
     );
-    const slow = startCameraTween(
-      [0, 0, 800],
-      [500, 500, 200],
-      { duration: 2 },
-      null
+    expect(far).toBeGreaterThan(near);
+  });
+
+  it("treats equal-zoom, equal-target views as no transition", () => {
+    expect(VAN_WIJK.arePropsEqual(HERE, { target: [0, 0, 0], zoom: 0 })).toBe(
+      true
     );
-    expect(settle(quick)).toBeLessThan(settle(slow));
-  });
-});
-
-describe("retargeting", () => {
-  it("carries velocity forward when the new target lies the same way", () => {
-    const first = startCameraTween([0, 0, 800], [1000, 0, 800], {}, null);
-    for (let i = 0; i < 10; i += 1) stepCameraTween(first, 1 / 60);
-    expect(first.spring.velocity).toBeGreaterThan(0);
-
-    // Still heading right, just further.
-    const retargeted = startCameraTween(
-      currentView(first),
-      [2000, 0, 800],
-      {},
-      first
+    expect(VAN_WIJK.arePropsEqual(HERE, { target: [1, 0, 0], zoom: 0 })).toBe(
+      false
     );
-    expect(retargeted.spring.value).toBe(0);
-    expect(retargeted.spring.velocity).toBeGreaterThan(0);
-  });
-
-  it("starts from rest when a short move reverses direction", () => {
-    // Short relative to the viewport, so the path is nearly pure translation
-    // with no zoom excursion to share.
-    const first = startCameraTween([0, 0, 800], [100, 0, 800], {}, null);
-    for (let i = 0; i < 6; i += 1) stepCameraTween(first, 1 / 60);
-    expect(first.spring.velocity).toBeGreaterThan(0);
-
-    const reversed = startCameraTween(
-      currentView(first),
-      [-100, 0, 800],
-      {},
-      first
-    );
-    // The old velocity projects negatively onto the new path's tangent, and a
-    // 1-D path parameter cannot run backwards.
-    expect(reversed.spring.velocity).toBe(0);
-  });
-
-  it("keeps velocity when a long move reverses, because both pull back first", () => {
-    // Van Wijk paths for distant viewports begin by zooming out. Two such
-    // paths share that opening, so reversing direction is still continuous
-    // motion — the camera keeps rising, then travels the other way.
-    const first = startCameraTween([0, 0, 800], [20000, 0, 800], {}, null);
-    for (let i = 0; i < 10; i += 1) stepCameraTween(first, 1 / 60);
-
-    const reversed = startCameraTween(
-      currentView(first),
-      [-20000, 0, 800],
-      {},
-      first
-    );
-    expect(reversed.spring.velocity).toBeGreaterThan(0);
-  });
-
-  it("still settles at the new target after a retarget", () => {
-    const first = startCameraTween([0, 0, 800], [1000, 0, 800], {}, null);
-    for (let i = 0; i < 10; i += 1) stepCameraTween(first, 1 / 60);
-    const second = startCameraTween(
-      currentView(first),
-      [300, 400, 150],
-      {},
-      first
-    );
-    settle(second);
-    expect(currentView(second)[0]).toBeCloseTo(300, 3);
-    expect(currentView(second)[1]).toBeCloseTo(400, 3);
-    expect(currentView(second)[2]).toBeCloseTo(150, 3);
-  });
-});
-
-describe("perceptualTangent", () => {
-  it("is a unit vector", () => {
-    const t = perceptualTangent([0, 0, 100], [50, 20, 200]);
-    expect(Math.hypot(t[0], t[1], t[2])).toBeCloseTo(1, 9);
-  });
-
-  it("measures zoom logarithmically, so equal ratios travel equally", () => {
-    // 100 -> 200 and 200 -> 400 are the same perceptual move.
-    const a = perceptualTangent([0, 0, 100], [0, 0, 200]);
-    const b = perceptualTangent([0, 0, 200], [0, 0, 400]);
-    expect(a).toEqual(b);
-  });
-
-  it("is zero for no movement", () => {
-    expect(perceptualTangent([5, 5, 100], [5, 5, 100])).toEqual([0, 0, 0]);
   });
 });
