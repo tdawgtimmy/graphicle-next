@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed — 2026-08-29
+Accepted — 2026-08-29
 
 Supersedes the rendering-library decision in
 [ADR 0001](0001-adopt-regl-for-webgl-rendering.md). The component boundary,
@@ -43,6 +43,29 @@ within the last week.
 
 Adopt **deck.gl** for the unit canvas, and compute layout on the GPU using the
 same luma.gl device that renders.
+
+### What stays
+
+Gestures stay in `useCamera` over d3-zoom, and `<UnitCanvas />` keeps taking
+`transform` as a prop. deck.gl's `OrthographicController` would pull the camera
+inside the component and break the presentational boundary ADR 0001 set, for no
+gain — d3-zoom already handles `deltaMode`, trackpad pinch, `translateExtent`,
+and space-to-pan, and is tested. DeckGL runs with `controller={false}` and a
+controlled `viewState`.
+
+Camera _paths_ also stay ours. deck.gl interpolates orthographic view state
+linearly; Van Wijk plus the calibrated spring (`camera-tween.ts`, `spring.ts`)
+is better and already works, so it drives the controlled `viewState` rather
+than being replaced.
+
+`picking.ts` stays, for the reason in Consequences.
+
+### `transition` becomes a duration
+
+`transition?: number` — milliseconds, matching deck.gl's own convention, and
+omitted for an instant cut. The previous `{duration, bounce}` object is dropped:
+a single number is a simpler control, and bounce was never right for position
+or colour anyway. Internally the camera spring runs critically damped.
 
 ### Why deck.gl rather than luma.gl alone
 
