@@ -14,8 +14,7 @@ import { BufferTransform } from "@luma.gl/engine";
  * The "layout" is deliberately trivial — each node relaxes toward a target with
  * a swirl, iterated on the GPU. What it establishes is the plumbing: a compute
  * pass writing a buffer, ping-ponged between two allocations, with a layer
- * bound straight to the current one and no readback to the CPU. See
- * `notes/adr/0002-adopt-deck-gl-and-gpu-layout.md`.
+ * bound straight to the current one and no readback to the CPU.
  */
 const N = 20000;
 

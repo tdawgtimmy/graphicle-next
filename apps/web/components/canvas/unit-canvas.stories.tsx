@@ -10,9 +10,9 @@ import {
 } from "@/components/canvas/unit-canvas";
 
 /**
- * Mock layout, standing in for whatever eventually computes one. Clusters are
- * laid out on a grid and each is filled with a phyllotaxis spiral, which is
- * roughly the shape docplot's circle packing produces.
+ * Stand-in layout until there is a real one. Clusters sit on a grid, each
+ * filled with a phyllotaxis spiral, which is close to the shape docplot's
+ * circle packing produces.
  */
 function mockUnits(nodeCount: number, clusterCount: number) {
   const positions = new Float32Array(nodeCount * 2);
@@ -36,7 +36,7 @@ function mockUnits(nodeCount: number, clusterCount: number) {
   const cellHeight = 620 / rows;
   const clusterRadius = Math.min(cellWidth, cellHeight) / 2 - 12;
 
-  // A cheap deterministic PRNG keeps stories stable across renders.
+  // Seeded, so every reload lays out the same nodes.
   let seed = 0x2f6e2b1;
   const random = () => {
     seed = (seed * 1664525 + 1013904223) % 0xffffffff;
@@ -74,7 +74,7 @@ function mockUnits(nodeCount: number, clusterCount: number) {
     hullPositions[c * 2] = 40 + (c % columns) * cellWidth + cellWidth / 2;
     hullPositions[c * 2 + 1] =
       40 + Math.floor(c / columns) * cellHeight + cellHeight / 2;
-    // Alternate shapes so both branches of the hull shader are exercised.
+    // Alternate shapes, so a story covers both hull layers.
     const grid = c % 2 === 1;
     hullShapes[c] = grid ? UnitHullShape.rect : UnitHullShape.circle;
     // A circle sets width and height to its diameter.
@@ -95,10 +95,10 @@ function mockUnits(nodeCount: number, clusterCount: number) {
 }
 
 /**
- * Mock topology: a sparse ring plus a few chords inside each cluster, so edges
- * are visible without burying the nodes.
+ * Mock topology: one link from every `stride`-th node to another node in its
+ * own cluster. Any denser and the clusters read as solid discs.
  */
-function mockEdges(nodeCount: number, clusterCount: number) {
+function mockEdges(nodeCount: number, clusterCount: number, stride = 8) {
   const perCluster = Math.ceil(nodeCount / clusterCount);
   const sources: number[] = [];
   const targets: number[] = [];
@@ -112,8 +112,7 @@ function mockEdges(nodeCount: number, clusterCount: number) {
 
   for (let i = 0; i < nodeCount; i += 1) {
     const cluster = Math.floor(i / perCluster);
-    // Only every eighth node starts an edge, or the discs turn solid.
-    if (i % 8 !== 0) continue;
+    if (i % stride !== 0) continue;
     const chord = cluster * perCluster + Math.floor(random() * perCluster);
     if (chord >= nodeCount || chord === i) continue;
     sources.push(i);
@@ -129,14 +128,14 @@ function mockEdges(nodeCount: number, clusterCount: number) {
   return { edges, edgeWeights: new Float32Array(weights) };
 }
 
-/** Marks a scattering of nodes selected, linked, and focused. */
+/** Scatters selected and linked flags, and focuses one node. */
 function mockStates(nodeCount: number) {
   const states = new Uint8Array(nodeCount);
   for (let i = 0; i < nodeCount; i += 1) {
     if (i % 37 === 0) states[i] |= UnitNodeState.selected;
     else if (i % 11 === 0) states[i] |= UnitNodeState.linked;
   }
-  // One node both focused and selected, to show the two combining.
+  // One node is both focused and selected, which is its own paint bucket.
   states[Math.floor(nodeCount / 2)] =
     UnitNodeState.focused | UnitNodeState.selected;
   return states;
@@ -145,7 +144,11 @@ function mockStates(nodeCount: number) {
 const NODE_COUNT = 12000;
 const base = mockUnits(NODE_COUNT, 6);
 
-/** One label under each cluster hull, the way docplot's layoutLabels places them. */
+/** 90 nodes to a cluster instead of 2000, over the same grid. */
+const SPARSE_NODE_COUNT = 540;
+const sparse = mockUnits(SPARSE_NODE_COUNT, 6);
+
+/** One label below each cluster hull. */
 const clusterLabels = Array.from({ length: base.clusterCount }, (_, c) => ({
   x: base.hullPositions[c * 2],
   y: base.hullPositions[c * 2 + 1] + base.hullSizes[c * 2 + 1] / 2 + 6,
@@ -159,7 +162,7 @@ const FOCUSED_NODE_CAMERA: UnitCanvasTransform = {
   k: 8,
 };
 
-/** Wires the camera hook up to the canvas, so the transform prop can be driven by hand. */
+/** Wires `useCamera` to the canvas, which is what makes a story pannable. */
 function PannableUnitCanvas(
   props: React.ComponentProps<typeof UnitCanvas> & {
     initialTransform?: UnitCanvasTransform;
@@ -180,9 +183,14 @@ function PannableUnitCanvas(
   );
 }
 
+/**
+ * Nodes, edges, and cluster hulls, drawn from typed arrays it does not compute.
+ * The camera is a prop; `useCamera` drives it from gestures.
+ */
 const meta = {
   title: "Canvas/UnitCanvas",
   component: UnitCanvas,
+  tags: ["autodocs"],
   parameters: {
     layout: "padded",
   },
@@ -203,7 +211,7 @@ const meta = {
     hullPositions: { control: false },
     hullSizes: { control: false },
     hullShapes: { control: false },
-    // RGBA tuples, not the CSS colour strings the controls addon assumes from
+    // RGBA tuples, not the CSS colour strings the controls addon infers from
     // the prop name.
     selectedColor: { control: false },
     focusRingColor: { control: false },
@@ -218,17 +226,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/**
- * Nodes only, every one plain — the ADR's phase-1 baseline. Hold space and drag
- * to pan, scroll to zoom.
- */
+/** Nodes only, all of them plain. Hold space and drag to pan, scroll to zoom. */
 export const Default: Story = {};
 
 /**
- * The `states` attribute driving the selected / linked / focused layers that
- * docplot split across four CPU passes. Plain nodes dim to 35% while anything
- * else is highlighted, and the focused node keeps its ring and minimum radius
- * however far you zoom out.
+ * Selected, linked, and focused nodes. Everything unflagged drops to 35%
+ * opacity.
  */
 export const WithNodeStates: Story = {
   args: {
@@ -237,9 +240,8 @@ export const WithNodeStates: Story = {
 };
 
 /**
- * Zoomed onto the one focused node, which is also selected: it takes the
- * selected fill, a white ring, and the 8px minimum radius. Everything around it
- * shows how radii and antialiasing hold up under magnification.
+ * The focused node is also selected, so it takes the selection fill and keeps
+ * the ring.
  */
 export const Zoomed: Story = {
   args: {
@@ -250,21 +252,18 @@ export const Zoomed: Story = {
   ),
 };
 
-/**
- * A prefix of over-allocated buffers, which is how a worker-fed layout would
- * hand data over — capacity stays fixed while the count in use changes.
- */
+/** `count` draws only a prefix of the buffers. */
 export const PartialCount: Story = {
   args: {
     count: 3000,
   },
 };
 
-/** 150k nodes in a single instanced draw call. */
+/** 150k nodes, eight clusters. */
 export const Dense: Story = {
   args: (() => {
-    // Only the canvas props — mockUnits also returns cluster metadata, and
-    // spreading that whole object lands unknown attributes on the root element.
+    // Only the canvas props: mockUnits also returns cluster metadata, which
+    // would land on the root element as unknown attributes.
     const dense = mockUnits(150000, 8);
     return {
       positions: dense.positions,
@@ -276,19 +275,20 @@ export const Dense: Story = {
 };
 
 /**
- * Edges as instanced line quads, each a gradient between its endpoints'
- * colours, with width driven by weight. They draw beneath the nodes and fade
- * hard when anything is highlighted, matching docplot's plain-link treatment.
+ * Each edge is a gradient between its endpoints, widened by its weight. Far
+ * fewer nodes here than the other stories, so single links stay visible.
  */
 export const WithEdges: Story = {
   args: {
-    ...mockEdges(NODE_COUNT, 6),
+    positions: sparse.positions,
+    radii: sparse.radii,
+    colors: sparse.colors,
+    ...mockEdges(SPARSE_NODE_COUNT, 6, 3),
   },
 };
 
 /**
- * Cluster hulls behind everything — circles and rectangles from one draw call,
- * matching docplot's `ctx.arc` and `ctx.fillRect` cluster masks.
+ * `hullShapes` picks a circle or a rectangle per hull; this alternates them.
  */
 export const WithHulls: Story = {
   args: {
@@ -298,7 +298,7 @@ export const WithHulls: Story = {
   },
 };
 
-/** Hulls, edges, nodes, and states together — the full render stack. */
+/** Hulls, edges, nodes, and states together, in paint order. */
 export const FullStack: Story = {
   args: {
     ...mockEdges(NODE_COUNT, 6),
@@ -309,16 +309,7 @@ export const FullStack: Story = {
   },
 };
 
-/**
- * Hit-testing through the component's quadtree. Hovering focuses the node under
- * the pointer; holding space to pan suspends picking, so the two gestures never
- * fight over the pointer.
- *
- * `states` is reallocated per hover here. That is the idiomatic React shape,
- * and at one byte per node it is cheap. The `revision` escape hatch is for
- * buffers owned *outside* React — a worker client or layout module that reuses
- * its allocations — not for arrays a component holds.
- */
+/** Story-local hover state. `pickingEnabled` is the inverse of `panReady`. */
 function PickableUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
   const { transform, panReady, containerProps } = useCamera();
   const [states, setStates] = React.useState(() => new Uint8Array(NODE_COUNT));
@@ -357,15 +348,14 @@ function PickableUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
   );
 }
 
-/** Hover to focus a node. Hold space to pan, which suspends picking. */
+/** Hover to focus a node. Hold space and picking stops until you let go. */
 export const Picking: Story = {
   render: (args) => <PickableUnitCanvas {...args} />,
 };
 
 /**
- * The SVG layer: cluster labels that hold a constant size on screen, and a
- * dashed brush rectangle. Drag to select by region — the quadtree answers the
- * range query, and the story decides what the selection means.
+ * Story-local selection. `onPickRange` fires during the drag, not only on
+ * release.
  */
 function BrushableUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
   const { transform, panReady, containerProps } = useCamera();
@@ -406,15 +396,7 @@ export const LabelsAndBrush: Story = {
   render: (args) => <BrushableUnitCanvas {...args} />,
 };
 
-/**
- * Camera moves issued from the UI rather than by dragging — the shape an agent
- * would use. Each button sets `transform` once and the component flies there
- * along a Van Wijk path, so a hop between two distant clusters pulls back,
- * travels, and drops in.
- *
- * Press them in quick succession to interrupt a flight: the spring retargets
- * from wherever it is at whatever speed it is going, rather than restarting.
- */
+/** Sets `transform` from a button instead of a gesture. */
 function FlyToUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
   const [transform, setTransform] = React.useState<UnitCanvasTransform>({
     x: 0,
@@ -475,20 +457,13 @@ export const CameraTransition: Story = {
 };
 
 /**
- * Layout, size, and colour transitions, mixed on the GPU. Switching the layout
- * changes only a `t` uniform per frame — the position buffers are uploaded once
- * per change, not once per frame.
- *
- * Each channel has its own spring, so recolouring does not drag the layout
- * along. Switch layouts mid-flight to see it retarget from where the nodes
- * actually are rather than snapping back to the start.
+ * Two layouts over the same nodes in the same order. Index `i` must be the same
+ * node in both.
  */
 function TweenedUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
   const [layout, setLayout] = React.useState(0);
   const [palette, setPalette] = React.useState(0);
 
-  // Two layouts over the same node set, so index i is the same node in both —
-  // the identity guarantee the component cannot check for itself.
   const layouts = React.useMemo(
     () => [mockUnits(NODE_COUNT, 6), mockUnits(NODE_COUNT, 3)],
     []
@@ -534,7 +509,7 @@ function TweenedUnitCanvas(props: React.ComponentProps<typeof UnitCanvas>) {
   );
 }
 
-/** Switch layout or recolour to see each channel animate on its own clock. */
+/** Switch the layout, then recolour before it settles. */
 export const AttributeTransition: Story = {
   render: (args) => <TweenedUnitCanvas {...args} />,
 };

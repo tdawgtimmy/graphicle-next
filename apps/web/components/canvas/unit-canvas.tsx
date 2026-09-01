@@ -161,11 +161,10 @@ const VIEW = new OrthographicView({ id: "unit", flipY: true });
 /**
  * Renders unit nodes, edges, and cluster hulls with deck.gl.
  *
- * This is a presentational component (see
- * `notes/adr/0002-adopt-deck-gl-and-gpu-layout.md`): it takes already-computed
- * typed arrays and a camera transform and builds a layer stack. It does not
- * fetch data, run layout, or derive selection state, and it does not own the
- * camera — `controller` is off, and gestures live in `useCamera`.
+ * This is a presentational component: it takes already-computed typed arrays
+ * and a camera transform and builds a layer stack. It does not fetch data, run
+ * layout, or derive selection state, and it does not own the camera —
+ * `controller` is off, and gestures live in `useCamera`.
  *
  * Typed-array props are compared by reference, so pass a new array when the
  * contents change.
