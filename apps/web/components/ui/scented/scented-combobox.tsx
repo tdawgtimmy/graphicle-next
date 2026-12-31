@@ -56,7 +56,6 @@ function ScentedCombobox<Value>({
   scale,
   orderByScent = true,
   showCounts = true,
-  emptyMeansAll = true,
   value,
   defaultValue,
   onValueChange,
@@ -72,7 +71,6 @@ function ScentedCombobox<Value>({
   const [selection, commit] = useSelection({
     value,
     defaultValue,
-    emptyMeansAll,
     onValueChange,
   });
   const selected = selectedValues(selection).at(0);
@@ -99,12 +97,16 @@ function ScentedCombobox<Value>({
         {...props}
         items={options}
         disabled={disabled}
-        value={selected ?? RESET}
+        value={selection.type === "all" ? RESET : (selected ?? null)}
         // An empty label keeps the input blank, so the placeholder shows, and
         // drops the reset row from search results.
         itemToStringLabel={(item) => (item === RESET ? "" : getItemLabel(item))}
         onValueChange={(next) =>
-          commit(next === RESET || next === null ? [] : [next as Value])
+          commit(
+            next === RESET || next === null
+              ? { type: "all" }
+              : { type: "only", values: [next as Value] }
+          )
         }
       >
         <div ref={anchorRef}>
@@ -133,7 +135,7 @@ function ScentedCombobox<Value>({
               if (item === RESET) {
                 return (
                   <ComboboxItem key="reset" value={item}>
-                    {emptyMeansAll ? "All" : "None"}
+                    All
                   </ComboboxItem>
                 );
               }

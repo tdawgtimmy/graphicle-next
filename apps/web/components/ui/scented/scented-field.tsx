@@ -24,11 +24,6 @@ interface ScentedFilterProps<Value> {
   orderByScent?: boolean;
   /** Whether to show each item's count. @default true */
   showCounts?: boolean;
-  /**
-   * Whether choosing nothing produces `{ type: "all" }` rather than an empty
-   * list of values. @default true
-   */
-  emptyMeansAll?: boolean;
   value?: Selection<Value>;
   defaultValue?: Selection<Value>;
   onValueChange?: (value: Selection<Value>) => void;
@@ -37,7 +32,7 @@ interface ScentedFilterProps<Value> {
   className?: string;
 }
 
-/** Stands for the "All" / "None" row inside the single-selection widgets. */
+/** Stands for the "All" row inside the single-selection widgets. */
 const RESET = Symbol("reset");
 type Reset = typeof RESET;
 

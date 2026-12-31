@@ -46,7 +46,6 @@ function ScentedSelect<Value>({
   scale,
   orderByScent = true,
   showCounts = true,
-  emptyMeansAll = true,
   value,
   defaultValue,
   onValueChange,
@@ -59,7 +58,6 @@ function ScentedSelect<Value>({
   const [selection, commit] = useSelection({
     value,
     defaultValue,
-    emptyMeansAll,
     onValueChange,
   });
   const selected = selectedValues(selection).at(0);
@@ -80,9 +78,13 @@ function ScentedSelect<Value>({
     >
       <Select<Value | Reset>
         {...props}
-        value={selected ?? RESET}
+        value={selection.type === "all" ? RESET : (selected ?? null)}
         onValueChange={(next) =>
-          commit(next === RESET || next === null ? [] : [next as Value])
+          commit(
+            next === RESET || next === null
+              ? { type: "all" }
+              : { type: "only", values: [next as Value] }
+          )
         }
       >
         <SelectTrigger
@@ -104,9 +106,7 @@ function ScentedSelect<Value>({
           </span>
         </SelectTrigger>
         <SelectContent align="start" alignItemWithTrigger={false}>
-          <SelectItem value={RESET}>
-            {emptyMeansAll ? "All" : "None"}
-          </SelectItem>
+          <SelectItem value={RESET}>All</SelectItem>
           {orderedItems.map((item, index) => {
             const entry = scentByItem.get(item);
             return (

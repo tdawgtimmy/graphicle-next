@@ -18,7 +18,7 @@ const produce: Produce[] = [
   { label: "Broccoli", count: 210 },
   { label: "Carrot", count: 90 },
 ];
-const [apple, banana] = produce;
+const [, banana] = produce;
 
 /**
  * A single-selection filter where each option shows its count and a "scent" bar.
@@ -108,19 +108,15 @@ export const SelectsAndResets: Story = {
   },
 };
 
-export const EmptyMeansNone: Story = {
-  name: "emptyMeansAll: false",
+export const StartsWithNothing: Story = {
+  name: 'when nothing is selected, should read "None" until "All" is picked',
   args: {
-    emptyMeansAll: false,
-    defaultValue: { type: "only", values: [apple] },
+    defaultValue: { type: "only", values: [] },
   },
   play: async ({ args, canvasElement }) => {
     const { control, pick } = setup(canvasElement);
-    await pick(/^none$/i);
-    await expect(args.onValueChange).toHaveBeenLastCalledWith({
-      type: "only",
-      values: [],
-    });
     await expect(control()).toHaveTextContent("None");
+    await pick(/^all$/i);
+    await expect(args.onValueChange).toHaveBeenCalledWith({ type: "all" });
   },
 };

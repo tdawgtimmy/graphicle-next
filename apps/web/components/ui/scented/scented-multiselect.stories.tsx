@@ -96,7 +96,7 @@ export const WithoutSearch: Story = {
     await open();
     await expect(body.queryByRole("searchbox")).not.toBeInTheDocument();
     await userEvent.click(option(/banana/i));
-    await expect(option(/banana/i)).toBeChecked();
+    await expect(option(/banana/i)).not.toBeChecked();
   },
 };
 
@@ -118,6 +118,7 @@ export const CommitsOnApply: Story = {
   play: async ({ args, canvasElement }) => {
     const { body, trigger, open, option, closed } = setup(canvasElement);
     await open();
+    // Everything starts ticked.
     await userEvent.click(option(/banana/i));
     await userEvent.click(option(/^apple/i));
     await expect(args.onValueChange).not.toHaveBeenCalled();
@@ -129,9 +130,36 @@ export const CommitsOnApply: Story = {
     // In the order of `items`, not the order ticked.
     await expect(args.onValueChange).toHaveBeenCalledWith({
       type: "only",
-      values: [apple, banana],
+      values: produce.slice(2),
     });
-    await expect(trigger()).toHaveTextContent("Apple, +1");
+    await expect(trigger()).toHaveTextContent("Blueberry, +5");
+  },
+};
+
+export const Only: Story = {
+  name: 'when "Only" is clicked, should leave just that option ticked',
+  args: {
+    defaultValue: { type: "only", values: [apple, banana] },
+  },
+  play: async ({ args, canvasElement }) => {
+    const { body, open, option, closed } = setup(canvasElement);
+    await open();
+    // The button only takes pointer events while its row is hovered, and a
+    // simulated pointer doesn't trigger CSS :hover.
+    await userEvent.click(body.getByRole("button", { name: "Only Carrot" }), {
+      pointerEventsCheck: 0,
+    });
+    await expect(option(/carrot/i)).toBeChecked();
+    await expect(option(/banana/i)).not.toBeChecked();
+    await expect(option(/^apple/i)).not.toBeChecked();
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+
+    await userEvent.click(body.getByRole("button", { name: "Apply" }));
+    await closed();
+    await expect(args.onValueChange).toHaveBeenCalledWith({
+      type: "only",
+      values: [produce[7]],
+    });
   },
 };
 
@@ -167,48 +195,78 @@ export const DiscardsOnDismiss: Story = {
   },
 };
 
-export const ClearNeedsApply: Story = {
-  name: "when Clear is applied, should report all",
-  args: {
-    defaultValue: { type: "only", values: [banana] },
-  },
+export const AllRow: Story = {
+  name: 'the "All" row should show and set how much is ticked',
   play: async ({ args, canvasElement }) => {
     const { body, trigger, open, option, closed } = setup(canvasElement);
+    const all = () => option(/^all$/i);
+    const apply = async () => {
+      await userEvent.click(body.getByRole("button", { name: "Apply" }));
+      await closed();
+    };
+
     await open();
-    await userEvent.click(body.getByRole("button", { name: "Clear" }));
+    await expect(all()).toBeChecked();
+    await userEvent.click(option(/banana/i));
+    await expect(all()).toBePartiallyChecked();
+    await userEvent.click(all());
+    await expect(option(/banana/i)).toBeChecked();
+    await userEvent.click(all());
     await expect(option(/banana/i)).not.toBeChecked();
-    await expect(args.onValueChange).not.toHaveBeenCalled();
-    await expect(trigger()).toHaveTextContent("Banana");
-
-    await userEvent.click(body.getByRole("button", { name: "Apply" }));
-    await closed();
-    await expect(args.onValueChange).toHaveBeenCalledWith({ type: "all" });
-    await expect(trigger()).toHaveTextContent("All");
-  },
-};
-
-export const EmptyMeansNone: Story = {
-  name: "emptyMeansAll: false",
-  args: {
-    emptyMeansAll: false,
-    defaultValue: { type: "only", values: [banana] },
-  },
-  play: async ({ args, canvasElement }) => {
-    const { body, trigger, open, closed } = setup(canvasElement);
-    await open();
-    await userEvent.click(body.getByRole("button", { name: "Clear" }));
-    await userEvent.click(body.getByRole("button", { name: "Apply" }));
-    await closed();
-    await expect(args.onValueChange).toHaveBeenCalledWith({
+    await apply();
+    await expect(args.onValueChange).toHaveBeenLastCalledWith({
       type: "only",
       values: [],
     });
     await expect(trigger()).toHaveTextContent("None");
+
+    await open();
+    await userEvent.click(all());
+    await apply();
+    await expect(args.onValueChange).toHaveBeenLastCalledWith({ type: "all" });
+    await expect(trigger()).toHaveTextContent("All");
+  },
+};
+
+/** Banana and Carrot have been emptied by some other filter. */
+const emptied = new Set(["Banana", "Carrot"]);
+
+export const EmptiedOptions: Story = {
+  name: "options scoring 0 should be listed last and disabled",
+  args: {
+    getItemScent: (item: Produce) => (emptied.has(item.label) ? 0 : item.count),
+    defaultValue: { type: "only", values: [apple, banana] },
+  },
+  play: async ({ canvasElement }) => {
+    const { body, open, option } = setup(canvasElement);
+    await open();
+    const rows = body.getAllByRole("checkbox");
+    await expect(rows.at(-2)).toBe(option(/banana/i));
+    await expect(rows.at(-1)).toBe(option(/carrot/i));
+
+    // Keeps its tick, and the user can't change it or pick it alone.
+    await userEvent.click(option(/banana/i), { pointerEventsCheck: 0 });
+    await expect(option(/banana/i)).toBeChecked();
+    await expect(
+      body.queryByRole("button", { name: "Only Banana" })
+    ).not.toBeInTheDocument();
+
+    // "Only" and "All" can.
+    await userEvent.click(body.getByRole("button", { name: "Only Apple" }), {
+      pointerEventsCheck: 0,
+    });
+    await expect(option(/banana/i)).not.toBeChecked();
+    await userEvent.click(option(/^all$/i));
+    await expect(option(/banana/i)).toBeChecked();
+    await expect(option(/carrot/i)).toBeChecked();
   },
 };
 
 export const Search: Story = {
   name: "when searching, should filter by substring and keep hidden ticks",
+  args: {
+    defaultValue: { type: "only", values: [apple] },
+  },
   play: async ({ args, canvasElement }) => {
     const { body, open, option } = setup(canvasElement);
     await open();
@@ -216,7 +274,8 @@ export const Search: Story = {
 
     const search = body.getByRole("searchbox", { name: "Search Produce" });
     await userEvent.type(search, "BERR");
-    await expect(body.getAllByRole("checkbox")).toHaveLength(1);
+    // The "All" row stays, alongside the one match.
+    await expect(body.getAllByRole("checkbox")).toHaveLength(2);
     await expect(option(/blueberry/i)).toBeInTheDocument();
 
     await userEvent.clear(search);
@@ -226,7 +285,7 @@ export const Search: Story = {
     await userEvent.click(body.getByRole("button", { name: "Apply" }));
     await expect(args.onValueChange).toHaveBeenCalledWith({
       type: "only",
-      values: [banana],
+      values: [apple, banana],
     });
   },
 };

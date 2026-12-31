@@ -252,3 +252,40 @@ call a button that opens a searchable list a combobox; this rule is ours.
 `searchable` defaults to `true`, keeping the Excel-like behaviour. It is set by
 the caller and not by item count, so the box doesn't come and go as
 cross-filtering changes the list.
+
+## "Only" on multiselect rows
+
+**Date:** 2026-12-31
+
+Hovering or keyboard-focusing a row shows an **Only** button after its label,
+in the style of Kayak's filters. It ticks that option and unticks every other,
+including ones hidden by the search. It makes going from many selections to one
+a single click.
+
+Like any other tick it edits the draft, so it takes effect on **Apply**. The
+button is overlaid, so the row doesn't move, and it covers the count when the
+label leaves no room.
+
+## "All" is a default, not a meaning of empty
+
+**Date:** 2026-12-31
+
+Supersedes `emptyMeansAll` and the multiselect's **Clear** button.
+
+- Every widget defaults to `{ type: "all" }`. Empty always means nothing:
+  `{ type: "only", values: [] }`. `emptyMeansAll` is removed.
+- The multiselect has an **All** row, matching the one in the single-selection
+  widgets. It is ticked, partial or unticked to show what is included, and
+  clicking it ticks or unticks every option, including those hidden by search.
+  Everything ticked is reported as `"all"`.
+
+### No "except" case
+
+Unticking from All could mean "everyone except these", which would include
+options that appear later. There is enough ambiguity that consistent behaviour
+matters more: the value lists what is ticked.
+
+Instead, options don't come and go. The caller passes every option, and one that
+another filter has emptied scores 0. The multiselect lists it last, disabled, in
+its current state. The user can't tick or untick it directly; **All** can tick
+or untick it, and **Only** can untick it.

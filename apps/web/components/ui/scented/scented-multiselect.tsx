@@ -36,9 +36,19 @@ interface ScentedMultiSelectProps<Value> extends ScentedFilterProps<Value> {
   noResultsMessage?: React.ReactNode;
 }
 
+const checkboxClassName =
+  "size-3.5 [&_[data-slot=checkbox-indicator]>svg]:size-3";
+
+const rowClassName =
+  "relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-xs/relaxed select-none has-focus-visible:bg-accent has-focus-visible:text-accent-foreground";
+
 /**
  * Excel-style multiple selection: toggling options edits a local draft, and
  * only Apply commits it. See `notes/decisions/scented-combobox.md`.
+ *
+ * Pass every option in `items`, always. One that other filters have emptied
+ * should score 0: it is then listed last and disabled, keeping its tick. Only
+ * the "All" row and "Only" can change that tick.
  */
 function ScentedMultiSelect<Value>({
   label,
@@ -49,7 +59,6 @@ function ScentedMultiSelect<Value>({
   scale,
   orderByScent = true,
   showCounts = true,
-  emptyMeansAll = true,
   value,
   defaultValue,
   onValueChange,
@@ -66,7 +75,6 @@ function ScentedMultiSelect<Value>({
   const [selection, commit] = useSelection({
     value,
     defaultValue,
-    emptyMeansAll,
     onValueChange,
   });
   const applied = selectedValues(selection);
@@ -82,8 +90,14 @@ function ScentedMultiSelect<Value>({
     orderByScent
   );
 
+  const isEmptied = (item: Value) => scentByItem.get(item)?.scent === 0;
+  // A stable sort, so each group keeps the order it had.
+  const listedItems = [...orderedItems].sort(
+    (a, b) => Number(isEmptied(a)) - Number(isEmptied(b))
+  );
+
   const query = searchable ? search.trim().toLowerCase() : "";
-  const visibleItems = orderedItems.filter((item) =>
+  const visibleItems = listedItems.filter((item) =>
     getItemLabel(item).toLowerCase().includes(query)
   );
 
@@ -91,7 +105,7 @@ function ScentedMultiSelect<Value>({
   // to clean up after itself.
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
-      setDraft(new Set(applied));
+      setDraft(new Set(selection.type === "all" ? items : applied));
       setSearch("");
     }
     setOpen(nextOpen);
@@ -114,8 +128,12 @@ function ScentedMultiSelect<Value>({
     return [...known, ...[...values].filter((item) => !knownSet.has(item))];
   }
 
+  const allTicked = items.length > 0 && items.every((item) => draft.has(item));
+
   function apply() {
-    commit(inItemOrder(draft));
+    commit(
+      allTicked ? { type: "all" } : { type: "only", values: inItemOrder(draft) }
+    );
     setOpen(false);
   }
 
@@ -174,20 +192,44 @@ function ScentedMultiSelect<Value>({
               />
             </div>
           )}
+          {items.length > 0 && (
+            <div className="border-b p-1">
+              <label className={cn(rowClassName, "hover:bg-accent")}>
+                <Checkbox
+                  checked={allTicked}
+                  indeterminate={!allTicked && draft.size > 0}
+                  onCheckedChange={() =>
+                    setDraft(new Set(allTicked ? [] : items))
+                  }
+                  className={checkboxClassName}
+                />
+                All
+              </label>
+            </div>
+          )}
           {visibleItems.length > 0 ? (
             <ul className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1">
               {visibleItems.map((item, index) => {
                 const entry = scentByItem.get(item);
                 const checked = draft.has(item);
+                const emptied = isEmptied(item);
                 return (
-                  <li key={index}>
-                    <label className="relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-xs/relaxed select-none hover:bg-accent hover:text-accent-foreground has-focus-visible:bg-accent has-focus-visible:text-accent-foreground">
+                  <li key={index} className="group/option relative">
+                    <label
+                      className={cn(
+                        rowClassName,
+                        emptied
+                          ? "opacity-50"
+                          : "group-hover/option:bg-accent group-hover/option:text-accent-foreground"
+                      )}
+                    >
                       {/* Sized to the check gutter of Select and Combobox, so
                           labels and bars line up across the three. */}
                       <Checkbox
                         checked={checked}
+                        disabled={emptied}
                         onCheckedChange={() => toggle(item)}
-                        className="size-3.5 [&_[data-slot=checkbox-indicator]>svg]:size-3"
+                        className={checkboxClassName}
                       />
                       <span className="min-w-0 flex-1 truncate">
                         {getItemLabel(item)}
@@ -199,6 +241,29 @@ function ScentedMultiSelect<Value>({
                       )}
                       <ComboboxItemScent ratio={entry?.ratio ?? 0} />
                     </label>
+                    {/* A sibling of the label, so it doesn't toggle the row.
+                        The hidden copy of the text puts the button right after
+                        the label, and gives way when space runs out, leaving
+                        the button over the end of the row. Nothing moves. */}
+                    {!emptied && (
+                      <div className="pointer-events-none absolute inset-y-0 right-2 left-7.5 flex items-center gap-1.5">
+                        <span
+                          aria-hidden
+                          className="invisible min-w-0 truncate"
+                        >
+                          {getItemLabel(item)}
+                        </span>
+                        <Button
+                          variant="link"
+                          size="xs"
+                          aria-label={`Only ${getItemLabel(item)}`}
+                          className="h-4 bg-accent bg-clip-border px-1 opacity-0 group-hover/option:pointer-events-auto group-hover/option:opacity-100 group-has-focus-visible/option:pointer-events-auto group-has-focus-visible/option:opacity-100"
+                          onClick={() => setDraft(new Set([item]))}
+                        >
+                          Only
+                        </Button>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -208,10 +273,7 @@ function ScentedMultiSelect<Value>({
               {noResultsMessage}
             </p>
           )}
-          <div className="flex justify-between border-t p-1">
-            <Button variant="ghost" onClick={() => setDraft(new Set())}>
-              Clear
-            </Button>
+          <div className="flex justify-end border-t p-1">
             <Button onClick={apply}>Apply</Button>
           </div>
         </PopoverContent>

@@ -20,19 +20,6 @@ export function selectedValues<Value>(
   return selection.type === "all" ? [] : selection.values;
 }
 
-/**
- * Turns what was ticked into a `Selection`. `emptyMeansAll` only matters here,
- * where a widget produces a value, never where one is read.
- */
-export function toSelection<Value>(
-  values: readonly Value[],
-  emptyMeansAll: boolean
-): Selection<Value> {
-  return values.length === 0 && emptyMeansAll
-    ? { type: "all" }
-    : { type: "only", values };
-}
-
 /** Whether two selections filter identically, ignoring order. */
 export function isSameSelection<Value>(
   a: Selection<Value>,

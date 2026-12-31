@@ -4,33 +4,28 @@ import * as React from "react";
 
 import {
   isSameSelection,
-  toSelection,
   type Selection,
 } from "@/components/ui/scented/selection";
 
 /**
- * Controlled or uncontrolled `Selection` state. `commit` reports a change only
- * when the new values filter differently, so linked views don't transition for
- * nothing.
+ * Controlled or uncontrolled `Selection` state, "all" by default. `commit`
+ * reports a change only when the new selection filters differently, so linked
+ * views don't transition for nothing.
  */
 export function useSelection<Value>({
   value,
-  defaultValue,
-  emptyMeansAll,
+  defaultValue = { type: "all" },
   onValueChange,
 }: {
   value?: Selection<Value>;
   defaultValue?: Selection<Value>;
-  emptyMeansAll: boolean;
   onValueChange?: (value: Selection<Value>) => void;
 }) {
-  const [uncontrolled, setUncontrolled] = React.useState<Selection<Value>>(
-    () => defaultValue ?? toSelection<Value>([], emptyMeansAll)
-  );
+  const [uncontrolled, setUncontrolled] =
+    React.useState<Selection<Value>>(defaultValue);
   const selection = value ?? uncontrolled;
 
-  function commit(values: readonly Value[]) {
-    const next = toSelection(values, emptyMeansAll);
+  function commit(next: Selection<Value>) {
     if (isSameSelection(selection, next)) return;
     setUncontrolled(next);
     onValueChange?.(next);
