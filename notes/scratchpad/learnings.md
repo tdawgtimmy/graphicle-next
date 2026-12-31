@@ -194,3 +194,15 @@ lead to an accidental apply. It also keeps the behaviour consistent with Select.
 
 **What it led to:** arrows stay within the options. Tab and Cmd or Ctrl + Enter
 remain the ways to apply.
+
+## 2026-12-31: Disclose AI assistance where it is informative
+
+**Context:** setting the repository's AI attribution and Git conventions.
+
+**Learning:** disclose substantive AI contributions in PR descriptions and keep a
+project-level disclosure in the README, rather than co-author trailers on
+commits. Humans are responsible for architecture, design decisions, code review
+and validation. Routine, incidental assistance needs no disclosure.
+
+**What it led to:** the commit and PR rules in AGENTS.md, the README section, and
+commit attribution turned off in the project's Claude Code settings.

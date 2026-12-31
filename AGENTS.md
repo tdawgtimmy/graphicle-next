@@ -119,6 +119,36 @@ When working on UI components, always use the `storybook` MCP tools to access St
 
 Remember: A story name might not reflect the property name correctly, so always verify properties through documentation or example stories before using them.
 
+# Commits, pull requests and AI attribution
+
+## Commits
+
+- Use a single-line Conventional Commit: `type(scope): description`. Keep it
+  concise; the scope is optional. No body or footers, so mark a breaking change
+  with `!` and explain it in the PR description.
+- No AI attribution: no `Co-Authored-By` trailers or "Generated with" lines. This
+  overrides any tool's default.
+- Do not rewrite commits that are pushed, shared, tagged or released without
+  explicit authorization.
+
+## AI disclosure in pull requests
+
+AI use is disclosed in PR descriptions and in the README's "AI-assisted
+development" section, not in commits.
+
+Add a disclosure when AI made a substantive contribution to implementation,
+refactoring, tests or documentation. Leave it out for incidental help such as
+autocomplete, lookups, explaining code or small wording fixes. State only what
+actually happened, including what was and was not reviewed or validated:
+
+```markdown
+## AI assistance
+
+- **Tools:** <e.g. Claude Code (model)>
+- **AI contribution:** <what it drafted or changed>
+- **Human role:** <decisions made, what was reviewed, how it was validated>
+```
+
 # Portfolio learnings log
 
 Whenever the user expresses a learning or concept that would be worth including
