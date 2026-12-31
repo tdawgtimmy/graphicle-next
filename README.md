@@ -82,13 +82,13 @@ nx run @graphicle/shared-types:build
 
 This project is built with help from AI coding tools, mainly [Claude Code](https://claude.com/claude-code). They support implementation, refactoring, tests and documentation.
 
-People remain responsible for the work:
+I remain responsible for the work:
 
 - **Architecture and design:** structural, interaction and visual design decisions are made by a human.
 - **Code review:** AI-generated changes are reviewed before they are merged.
 - **Validation:** behaviour is checked with linting, type checks, tests and hands-on use. AI output is not assumed to be correct.
 
-Substantive AI contributions are disclosed in pull request descriptions, following the guidelines in [AGENTS.md](AGENTS.md#ai-disclosure-in-pull-requests). Some earlier commits also carry AI co-author trailers.
+Substantive AI contributions are disclosed in pull request descriptions, following the guidelines in [AGENTS.md](AGENTS.md#ai-disclosure-in-pull-requests).
 
 ## Deployment
 
