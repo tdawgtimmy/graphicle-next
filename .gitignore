@@ -54,5 +54,7 @@ __pycache__/
 # builds and typechecks without a Python toolchain (CI checks it is current)
 apps/api/openapi.json
 
-# scratchpad notes
-notes/scratchpad
+# scratchpad notes, except the portfolio learnings log. The contents are ignored
+# rather than the folder, since git can't re-include a file in an ignored folder
+notes/scratchpad/*
+!notes/scratchpad/learnings.md
