@@ -206,3 +206,14 @@ and validation. Routine, incidental assistance needs no disclosure.
 
 **What it led to:** the commit and PR rules in AGENTS.md, the README section, and
 commit attribution turned off in the project's Claude Code settings.
+
+## 2026-12-31: An example should help the person implementing
+
+**Context:** a "Reading the selection" demo on the multiselect docs page, which
+printed the reported value above the filter.
+
+**Learning:** the example doesn't tell anything to someone implementing the
+MultiSelect.
+
+**What it led to:** replacing the demo with a code example of holding the
+selection and filtering with it, and a rule in the story guidance.

@@ -3,7 +3,7 @@
  *
  * Usage: node scripts/check-stories.mjs <directory>
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import ts from "typescript";
@@ -43,6 +43,15 @@ for (const file of files) {
     continue;
   }
 
+  // A written page sits beside its stories and holds their explanations.
+  const pagePath = filePath.replace(/\.stories\.tsx$/, ".mdx");
+  const page = existsSync(pagePath) ? readFileSync(pagePath, "utf8") : null;
+  let exportIndex = 0;
+
+  if (source.getFullText().includes("@summary")) {
+    report(source, "@summary is printed on the docs page: remove it");
+  }
+
   const visit = (node) => {
     if (
       ts.isCallExpression(node) &&
@@ -64,11 +73,18 @@ for (const file of files) {
 
     const [declaration] = statement.declarationList.declarations;
     const name = declaration.name.getText();
-    const docs = ts.getJSDocCommentsAndTags(statement);
-    if (docs.length === 0) {
-      report(statement, `${name} has no JSDoc explanation`);
-    } else if (!docs.some((doc) => doc.getText().includes("@summary"))) {
-      report(statement, `${name} has no @summary`);
+    const isPrimary = exportIndex++ === 0;
+    if (page === null) {
+      if (ts.getJSDocCommentsAndTags(statement).length === 0) {
+        report(statement, `${name} has no JSDoc explanation`);
+      }
+    } else {
+      const isShown =
+        new RegExp(`of=\\{\\w+\\.${name}\\}`).test(page) ||
+        (isPrimary && page.includes("<Primary"));
+      if (!isShown) {
+        report(statement, `${name} is not shown on ${path.basename(pagePath)}`);
+      }
     }
 
     const title = declaration.initializer
