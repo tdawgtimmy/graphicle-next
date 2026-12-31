@@ -28,6 +28,8 @@ import { useSelection } from "@/components/ui/scented/use-selection";
 interface ScentedMultiSelectProps<Value> extends ScentedFilterProps<Value> {
   /** Called only when Apply commits a selection that filters differently. */
   onValueChange?: ScentedFilterProps<Value>["onValueChange"];
+  /** Whether to show a search box above the options. @default true */
+  searchable?: boolean;
   /** @default `Search ${label}` */
   searchPlaceholder?: string;
   /** Shown when the typed search matches nothing. */
@@ -51,6 +53,7 @@ function ScentedMultiSelect<Value>({
   value,
   defaultValue,
   onValueChange,
+  searchable = true,
   searchPlaceholder = `Search ${label}`,
   noResultsMessage = "No results found.",
   disabled,
@@ -79,7 +82,7 @@ function ScentedMultiSelect<Value>({
     orderByScent
   );
 
-  const query = search.trim().toLowerCase();
+  const query = searchable ? search.trim().toLowerCase() : "";
   const visibleItems = orderedItems.filter((item) =>
     getItemLabel(item).toLowerCase().includes(query)
   );
@@ -160,15 +163,17 @@ function ScentedMultiSelect<Value>({
           align="start"
           className="max-h-(--available-height) w-64 gap-0 p-0"
         >
-          <div className="border-b p-1">
-            <Input
-              type="search"
-              aria-label={searchPlaceholder}
-              placeholder={searchPlaceholder}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+          {searchable && (
+            <div className="border-b p-1">
+              <Input
+                type="search"
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+          )}
           {visibleItems.length > 0 ? (
             <ul className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1">
               {visibleItems.map((item, index) => {

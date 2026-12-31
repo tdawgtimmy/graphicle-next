@@ -233,3 +233,22 @@ An object was chosen over an `"all"` string so it can't collide with an option.
 The dropdowns used a square-root scale from the smallest count to the largest,
 which overstated small values and gave the smallest no bar. The default is now
 zero-based linear for every scented widget. `scale` still accepts a custom one.
+
+## Naming: a component is named for its closed control
+
+**Date:** 2026-12-31
+
+| Component | Closed control | Search |
+|---|---|---|
+| `ScentedSelect` | a button | none |
+| `ScentedCombobox` | a text input | typing in the control is the search |
+| `ScentedMultiSelect` | a button | an optional helper in the popover (`searchable`) |
+
+A "combobox" is something you type into directly. A search box inside a popover
+doesn't change how the control is used, so it is a prop rather than a separate
+`MultiCombobox`, which would duplicate the draft and Apply logic. Some libraries
+call a button that opens a searchable list a combobox; this rule is ours.
+
+`searchable` defaults to `true`, keeping the Excel-like behaviour. It is set by
+the caller and not by item count, so the box doesn't come and go as
+cross-filtering changes the list.

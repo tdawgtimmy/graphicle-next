@@ -88,6 +88,18 @@ function setup(canvasElement: HTMLElement) {
   };
 }
 
+export const WithoutSearch: Story = {
+  name: "searchable: false",
+  args: { searchable: false },
+  play: async ({ canvasElement }) => {
+    const { body, open, option } = setup(canvasElement);
+    await open();
+    await expect(body.queryByRole("searchbox")).not.toBeInTheDocument();
+    await userEvent.click(option(/banana/i));
+    await expect(option(/banana/i)).toBeChecked();
+  },
+};
+
 export const WithSelection: Story = {
   args: {
     defaultValue: { type: "only", values: [apple, banana] },
