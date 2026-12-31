@@ -29,7 +29,10 @@ import { useSelection } from "@/components/ui/scented/use-selection";
 interface ScentedMultiSelectProps<Value> extends ScentedFilterProps<Value> {
   /** Called only when Apply commits a selection that filters differently. */
   onValueChange?: ScentedFilterProps<Value>["onValueChange"];
-  /** Whether to show a search box above the options. @default true */
+  /**
+   * Whether to show a search box above the options.
+   * @default true
+   */
   searchable?: boolean;
   /** @default `Search ${label}` */
   searchPlaceholder?: string;
@@ -96,16 +99,16 @@ function modifierKey() {
 }
 
 /**
- * Excel-style multiple selection: toggling options edits a local draft, and
- * only Apply commits it. See `notes/decisions/scented-combobox.md`.
+ * Excel-style multiple selection: toggling options edits a local draft, and only Apply commits it.
+ * See `notes/decisions/scented-combobox.md`.
  *
- * Pass every option in `items`, always. One that other filters have emptied
- * should score 0: it is then listed last and disabled, keeping its tick. Only
- * the "All" row and "Only" can change that tick.
+ * Pass every option in `items`, always.
+ * One that other filters have emptied should score 0: it is then listed last and disabled, keeping its tick.
+ * Only the "All" row and "Only" can change that tick.
  *
- * Keyboard: Enter, Space, Up or Down opens it. The list is one tab stop, moved
- * through with the arrow keys. Space or Enter toggles; Cmd or Ctrl + Enter
- * applies.
+ * Keyboard: Enter, Space, Up, or Down opens it.
+ * The list is one tab stop, moved through with the arrow keys.
+ * Space or Enter toggles, and Cmd or Ctrl + Enter applies.
  */
 function ScentedMultiSelect<Value>({
   label,
@@ -279,6 +282,7 @@ function ScentedMultiSelect<Value>({
           <ChevronsUpDownIcon className="text-muted-foreground" />
         </PopoverTrigger>
         <PopoverContent
+          aria-label={label}
           align="start"
           className="max-h-(--available-height) w-64 gap-0 p-0"
           onKeyDownCapture={(event) => {

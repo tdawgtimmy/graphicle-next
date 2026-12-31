@@ -15,8 +15,14 @@ interface ScentedFilterProps<Value> {
   label: string;
   /** Where the label sits. @default "inline" */
   labelPosition?: LabelPosition;
+  /** Every option, including any that other filters have emptied. */
   items: readonly Value[];
+  /** The count shown for an option, which also sets the length of its bar. */
   getItemScent: (item: Value) => number;
+  /**
+   * The text for an option.
+   * @default String(item)
+   */
   getItemLabel?: (item: Value) => string;
   /** Maps scents to bar lengths. Defaults to zero-based linear. */
   scale?: ScentScaleFactory;
@@ -24,9 +30,16 @@ interface ScentedFilterProps<Value> {
   orderByScent?: boolean;
   /** Whether to show each item's count. @default true */
   showCounts?: boolean;
+  /** The selection, to control it from outside. */
   value?: Selection<Value>;
+  /**
+   * The selection to start with.
+   * @default { type: "all" }
+   */
   defaultValue?: Selection<Value>;
+  /** Called with the new selection when it filters differently. */
   onValueChange?: (value: Selection<Value>) => void;
+  /** Stops the control from being opened or changed. */
   disabled?: boolean;
   /** Applied to the control itself, e.g. to set its width. */
   className?: string;
