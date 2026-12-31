@@ -118,3 +118,15 @@ When working on UI components, always use the `storybook` MCP tools to access St
 - Check your work by running `run-story-tests`.
 
 Remember: A story name might not reflect the property name correctly, so always verify properties through documentation or example stories before using them.
+
+# Portfolio learnings log
+
+Whenever the user expresses a learning or concept that would be worth including
+in their portfolio (a decision and its justification, a principle to follow, an
+insight about improving the experience, and so on), add it to
+`notes/scratchpad/learnings.md`. Do this as part of the task in hand, without
+waiting to be asked.
+
+Append a dated entry with the context, the learning (stay close to the user's own
+wording), and what it led to. Do not invent justifications the user did not give.
+If an existing entry already covers it, extend that one instead.

@@ -57,11 +57,3 @@ export const WithScentLabel: Story = {
     defaultValue: produce[1],
   },
 };
-
-export const Multiple: StoryObj<Meta<typeof ScentedCombobox<Produce, true>>> = {
-  args: {
-    multiple: true,
-    defaultValue: [],
-    placeholder: "Select produce",
-  },
-};

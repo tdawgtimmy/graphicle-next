@@ -144,3 +144,47 @@ which `ComboboxItem` already recolors descendant text via a pre-existing
 highlighted background — that's a legibility mechanism, not a data/selection
 signal, and applies to any text in a highlighted row regardless of this
 feature.
+
+## Single and multiple selection are separate components
+
+**Date:** 2026-12-31
+
+`ScentedCombobox` previously took a `multiple` prop and rendered chips.
+
+### Decision
+
+Split it in two:
+
+- `ScentedCombobox` (`components/ui/scented/scented-combobox.tsx`): single
+  selection, applied immediately.
+- `ScentedMultiSelect` (`components/ui/scented/scented-multiselect.tsx`): an
+  Excel-style popover with search, checkable rows, and **Clear** / **Apply**.
+  Ticking a row edits a local draft. The draft is seeded from the applied
+  selection each time the popover opens, and is committed only by Apply.
+  Closing any other way discards it.
+
+### Why
+
+- Applying on every selection causes transitions to fire too rapidly. Building
+  up a selection of several values would restart the canvas transition with
+  each click, before the previous one could be read.
+- Separating hover and apply makes linked interactions with the canvas and
+  other controls more interpretable and consistent. Exploring can give
+  lightweight feedback, while a change to the shared state is a deliberate act
+  that produces one transition.
+
+This came out of experimentation: a scented multiselect that behaves like
+Excel worked best for rich interaction.
+
+### Consequences
+
+- `onValueChange` fires only when Apply commits a selection that differs from
+  the applied one, so an unchanged Apply triggers no transition.
+- **Clear** empties the draft only. It takes effect on Apply, like any other
+  edit.
+- The search box filters what is visible, not what is selected: ticks hidden by
+  a search are kept, and Clear removes them too.
+- Scent scale stays global and fixed, and selection state still does not change
+  scent color (see above).
+- No hover preview is wired up yet. The component keeps the two actions
+  separate so that one can be added without changing what Apply means.

@@ -5,9 +5,6 @@ import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 
 import {
   Combobox,
-  ComboboxChip,
-  ComboboxChips,
-  ComboboxChipsInput,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
@@ -15,18 +12,17 @@ import {
   ComboboxItemScent,
   ComboboxItemScentLabel,
   ComboboxList,
-  ComboboxValue,
-  useComboboxAnchor,
 } from "@/components/ui/combobox";
 import {
   useScentedItems,
   type ScentScaleFactory,
 } from "@/components/ui/scented/use-scented-items";
 
-interface ScentedComboboxProps<
-  Value,
-  Multiple extends boolean | undefined = false,
-> extends Omit<ComboboxPrimitive.Root.Props<Value, Multiple>, "items"> {
+/** Single selection. For multiple selection, use `ScentedMultiSelect`. */
+interface ScentedComboboxProps<Value> extends Omit<
+  ComboboxPrimitive.Root.Props<Value>,
+  "items" | "multiple"
+> {
   items: readonly Value[];
   getItemScent: (item: Value) => number;
   getItemLabel?: (item: Value) => React.ReactNode;
@@ -40,7 +36,7 @@ interface ScentedComboboxProps<
   className?: string;
 }
 
-function ScentedCombobox<Value, Multiple extends boolean | undefined = false>({
+function ScentedCombobox<Value>({
   items,
   getItemScent,
   getItemLabel = (item) => String(item),
@@ -50,11 +46,8 @@ function ScentedCombobox<Value, Multiple extends boolean | undefined = false>({
   placeholder,
   emptyMessage = "No results found.",
   className,
-  multiple,
   ...props
-}: ScentedComboboxProps<Value, Multiple>) {
-  const anchorRef = useComboboxAnchor();
-
+}: ScentedComboboxProps<Value>) {
   const { orderedItems, scentByItem } = useScentedItems(
     items,
     getItemScent,
@@ -63,30 +56,9 @@ function ScentedCombobox<Value, Multiple extends boolean | undefined = false>({
   );
 
   return (
-    <Combobox items={orderedItems} multiple={multiple} {...props}>
-      {multiple ? (
-        <div ref={anchorRef}>
-          <ComboboxChips className={className}>
-            <ComboboxValue>
-              {(value: Value[]) => (
-                <>
-                  {value.map((item, index) => (
-                    <ComboboxChip key={index}>
-                      {getItemLabel(item)}
-                    </ComboboxChip>
-                  ))}
-                  <ComboboxChipsInput
-                    placeholder={value.length > 0 ? undefined : placeholder}
-                  />
-                </>
-              )}
-            </ComboboxValue>
-          </ComboboxChips>
-        </div>
-      ) : (
-        <ComboboxInput placeholder={placeholder} className={className} />
-      )}
-      <ComboboxContent anchor={multiple ? anchorRef : undefined}>
+    <Combobox items={orderedItems} {...props}>
+      <ComboboxInput placeholder={placeholder} className={className} />
+      <ComboboxContent>
         <ComboboxEmpty>{emptyMessage}</ComboboxEmpty>
         <ComboboxList>
           {(item: Value, index: number) => {
