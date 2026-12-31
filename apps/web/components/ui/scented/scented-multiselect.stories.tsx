@@ -106,10 +106,23 @@ export const WithSelection: Story = {
   },
   play: async ({ canvasElement }) => {
     const { trigger, open, option } = setup(canvasElement);
-    await expect(trigger()).toHaveTextContent("Apple, +1");
+    // Banana has the highest score, so it is listed, and named, first.
+    await expect(trigger()).toHaveTextContent("Banana, +1");
     await open();
     await expect(option(/banana/i)).toBeChecked();
     await expect(option(/^apple/i)).toBeChecked();
+  },
+};
+
+export const SummaryInInsertionOrder: Story = {
+  name: "orderByScent: false, should name the first ticked option as listed",
+  args: {
+    orderByScent: false,
+    defaultValue: { type: "only", values: [banana, apple] },
+  },
+  play: async ({ canvasElement }) => {
+    const { trigger } = setup(canvasElement);
+    await expect(trigger()).toHaveTextContent("Apple, +1");
   },
 };
 
@@ -132,7 +145,7 @@ export const CommitsOnApply: Story = {
       type: "only",
       values: produce.slice(2),
     });
-    await expect(trigger()).toHaveTextContent("Blueberry, +5");
+    await expect(trigger()).toHaveTextContent("Broccoli, +5");
   },
 };
 
@@ -160,6 +173,31 @@ export const Only: Story = {
       type: "only",
       values: [produce[7]],
     });
+  },
+};
+
+export const Keyboard: Story = {
+  name: "focus should go to the option, then to its Only button",
+  play: async ({ canvasElement }) => {
+    const { body, open, option } = setup(canvasElement);
+    await open();
+
+    option(/banana/i).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(option(/banana/i)).not.toBeChecked();
+    await userEvent.keyboard(" ");
+    await expect(option(/banana/i)).toBeChecked();
+
+    await userEvent.tab();
+    await expect(
+      body.getByRole("button", { name: "Only Banana" })
+    ).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(option(/banana/i)).toBeChecked();
+    await expect(option(/broccoli/i)).not.toBeChecked();
+
+    await userEvent.tab();
+    await expect(option(/broccoli/i)).toHaveFocus();
   },
 };
 
@@ -238,7 +276,9 @@ export const EmptiedOptions: Story = {
     defaultValue: { type: "only", values: [apple, banana] },
   },
   play: async ({ canvasElement }) => {
-    const { body, open, option } = setup(canvasElement);
+    const { body, trigger, open, option } = setup(canvasElement);
+    // Banana is emptied and listed last, so Apple is named.
+    await expect(trigger()).toHaveTextContent("Apple, +1");
     await open();
     const rows = body.getAllByRole("checkbox");
     await expect(rows.at(-2)).toBe(option(/banana/i));

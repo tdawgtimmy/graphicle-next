@@ -37,10 +37,10 @@ interface ScentedMultiSelectProps<Value> extends ScentedFilterProps<Value> {
 }
 
 const checkboxClassName =
-  "size-3.5 [&_[data-slot=checkbox-indicator]>svg]:size-3";
+  "size-3.5 focus-visible:border-input focus-visible:ring-0 data-checked:focus-visible:border-primary data-indeterminate:focus-visible:border-primary [&_[data-slot=checkbox-indicator]>svg]:size-3";
 
 const rowClassName =
-  "relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-xs/relaxed select-none has-focus-visible:bg-accent has-focus-visible:text-accent-foreground";
+  "relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-xs/relaxed select-none has-focus-visible:bg-accent has-focus-visible:text-accent-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring/30";
 
 /**
  * Excel-style multiple selection: toggling options edits a local draft, and
@@ -119,25 +119,35 @@ function ScentedMultiSelect<Value>({
     });
   }
 
-  // Reported in the order of `items`, not tick or scent order, so the summary
-  // doesn't change its first name when counts do. Values no longer in `items`
-  // (cross-filtered away) are kept at the end.
-  function inItemOrder(values: ReadonlySet<Value>) {
-    const known = items.filter((item) => values.has(item));
+  // Puts `values` in the order of `list`. Any that aren't in it are kept at the
+  // end.
+  function inOrderOf(list: readonly Value[], values: ReadonlySet<Value>) {
+    const known = list.filter((item) => values.has(item));
     const knownSet = new Set(known);
     return [...known, ...[...values].filter((item) => !knownSet.has(item))];
   }
 
   const allTicked = items.length > 0 && items.every((item) => draft.has(item));
 
+  // Enter activates a row, as it does a FileSelectionItem. A checkbox only
+  // handles Space by itself.
+  function clickOnEnter(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    event.currentTarget.click();
+  }
+
   function apply() {
     commit(
-      allTicked ? { type: "all" } : { type: "only", values: inItemOrder(draft) }
+      allTicked
+        ? { type: "all" }
+        : { type: "only", values: inOrderOf(items, draft) }
     );
     setOpen(false);
   }
 
-  const summary = inItemOrder(new Set(applied));
+  // In the order the rows are listed, so the trigger names the first ticked one.
+  const summary = inOrderOf(listedItems, new Set(applied));
 
   return (
     <ScentedField
@@ -201,6 +211,7 @@ function ScentedMultiSelect<Value>({
                   onCheckedChange={() =>
                     setDraft(new Set(allTicked ? [] : items))
                   }
+                  onKeyDown={clickOnEnter}
                   className={checkboxClassName}
                 />
                 All
@@ -220,7 +231,7 @@ function ScentedMultiSelect<Value>({
                         rowClassName,
                         emptied
                           ? "opacity-50"
-                          : "group-hover/option:bg-accent group-hover/option:text-accent-foreground"
+                          : "group-hover/option:bg-accent group-hover/option:text-accent-foreground group-has-focus-visible/option:bg-accent"
                       )}
                     >
                       {/* Sized to the check gutter of Select and Combobox, so
@@ -229,40 +240,39 @@ function ScentedMultiSelect<Value>({
                         checked={checked}
                         disabled={emptied}
                         onCheckedChange={() => toggle(item)}
+                        onKeyDown={clickOnEnter}
                         className={checkboxClassName}
                       />
                       <span className="min-w-0 flex-1 truncate">
                         {getItemLabel(item)}
                       </span>
                       {showCounts && (
-                        <ComboboxItemScentLabel className="tabular-nums">
+                        <ComboboxItemScentLabel
+                          className={cn(
+                            "min-w-8 text-right tabular-nums",
+                            // "Only" takes the count's place.
+                            !emptied &&
+                              "group-hover/option:opacity-0 group-has-focus-visible/option:opacity-0"
+                          )}
+                        >
                           {(entry?.scent ?? 0).toLocaleString()}
                         </ComboboxItemScentLabel>
                       )}
                       <ComboboxItemScent ratio={entry?.ratio ?? 0} />
                     </label>
                     {/* A sibling of the label, so it doesn't toggle the row.
-                        The hidden copy of the text puts the button right after
-                        the label, and gives way when space runs out, leaving
-                        the button over the end of the row. Nothing moves. */}
+                        It sits over the count, away from where one aims to
+                        tick, and nothing moves. */}
                     {!emptied && (
-                      <div className="pointer-events-none absolute inset-y-0 right-2 left-7.5 flex items-center gap-1.5">
-                        <span
-                          aria-hidden
-                          className="invisible min-w-0 truncate"
-                        >
-                          {getItemLabel(item)}
-                        </span>
-                        <Button
-                          variant="link"
-                          size="xs"
-                          aria-label={`Only ${getItemLabel(item)}`}
-                          className="h-4 bg-accent bg-clip-border px-1 opacity-0 group-hover/option:pointer-events-auto group-hover/option:opacity-100 group-has-focus-visible/option:pointer-events-auto group-has-focus-visible/option:opacity-100"
-                          onClick={() => setDraft(new Set([item]))}
-                        >
-                          Only
-                        </Button>
-                      </div>
+                      <Button
+                        variant="link"
+                        size="xs"
+                        aria-label={`Only ${getItemLabel(item)}`}
+                        className="pointer-events-none absolute top-1/2 right-1 h-5 -translate-y-1/2 bg-accent bg-clip-border px-1 opacity-0 group-hover/option:pointer-events-auto group-hover/option:opacity-100 group-has-focus-visible/option:pointer-events-auto group-has-focus-visible/option:opacity-100"
+                        onClick={() => setDraft(new Set([item]))}
+                      >
+                        Only
+                      </Button>
                     )}
                   </li>
                 );

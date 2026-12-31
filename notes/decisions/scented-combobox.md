@@ -224,8 +224,10 @@ An object was chosen over an `"all"` string so it can't collide with an option.
 - **Checkboxes in the multiselect, a check in the single-selection widgets.**
   An empty box shows that several options can be picked; a check that only
   appears once selected does not.
-- **Multiple selections read "First, +N"**, with "first" following the order of
-  `items`, so it doesn't change when counts do.
+- **Multiple selections read "First, +N"**, where "first" is the first ticked
+  row as listed: highest scent, or input order when `orderByScent` is off. What
+  the trigger names is what you see first on opening. It can therefore change
+  when counts do.
 - **One way to multi-select:** `ScentedSelect` no longer takes `multiple`.
 
 ### Bars are linear
@@ -257,14 +259,19 @@ cross-filtering changes the list.
 
 **Date:** 2026-12-31
 
-Hovering or keyboard-focusing a row shows an **Only** button after its label,
-in the style of Kayak's filters. It ticks that option and unticks every other,
+Hovering or keyboard-focusing a row shows an **Only** button in place of its
+count, in the style of Kayak's filters. It ticks that option and unticks every other,
 including ones hidden by the search. It makes going from many selections to one
 a single click.
 
 Like any other tick it edits the draft, so it takes effect on **Apply**. The
-button is overlaid, so the row doesn't move, and it covers the count when the
-label leaves no room.
+button is overlaid, so the row doesn't move.
+
+It first sat right after the label. That put it where one aims to tick an option,
+inviting accidental clicks, so it moved to the count's place.
+
+Keyboard access follows `FileSelectionItem`: focus goes to the option, shown on
+the whole row, then Tab reaches its button. Enter or Space toggles the option.
 
 ## "All" is a default, not a meaning of empty
 
