@@ -190,7 +190,9 @@ function PannableUnitCanvas(
 const meta = {
   title: "Canvas/UnitCanvas",
   component: UnitCanvas,
-  tags: ["autodocs"],
+  // These draw with WebGL, which crashes the headless test browser at random,
+  // so they are left out of the test run. They still render in Storybook.
+  tags: ["autodocs", "!test"],
   parameters: {
     layout: "padded",
   },

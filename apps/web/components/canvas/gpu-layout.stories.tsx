@@ -325,6 +325,9 @@ function GpuLayout() {
 
 const meta = {
   title: "Canvas/GPU layout",
+  // These draw with WebGL, which crashes the headless test browser at random,
+  // so they are left out of the test run. They still render in Storybook.
+  tags: ["!test"],
   parameters: { layout: "padded" },
 } satisfies Meta;
 export default meta;

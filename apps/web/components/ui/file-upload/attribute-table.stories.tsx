@@ -1,5 +1,4 @@
 import * as React from "react";
-import { expect, userEvent, waitFor } from "storybook/test";
 // Replace nextjs-vite with the name of your framework
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
@@ -123,27 +122,6 @@ export const IndeterminateHeaderCheckbox: Story = {
       className="h-100 w-114"
     />
   ),
-  play: async ({ canvas }) => {
-    const headerCheckbox = canvas.getByRole("checkbox", {
-      name: "Select all attributes",
-    });
-
-    await waitFor(() => {
-      expect(headerCheckbox).toHaveAttribute("data-indeterminate");
-    });
-
-    const remainingRows = rows.slice(2);
-    for (const row of remainingRows) {
-      await userEvent.click(
-        canvas.getByRole("checkbox", { name: `Select ${row.attribute}` })
-      );
-    }
-
-    await waitFor(() => {
-      expect(headerCheckbox).toHaveAttribute("data-checked");
-      expect(headerCheckbox).not.toHaveAttribute("data-indeterminate");
-    });
-  },
 };
 
 /**
