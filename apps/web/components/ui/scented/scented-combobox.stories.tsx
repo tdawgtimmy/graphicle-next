@@ -124,6 +124,17 @@ export const StartsWithNothing: Story = {
   },
 };
 
+export const SingleTabStop: Story = {
+  name: "should be one tab stop, without the caret",
+  play: async ({ canvasElement }) => {
+    const { control } = setup(canvasElement);
+    await userEvent.tab();
+    await expect(control()).toHaveFocus();
+    await userEvent.tab();
+    await expect(canvasElement.ownerDocument.body).toHaveFocus();
+  },
+};
+
 export const Search: Story = {
   name: "when searching, should filter and report no matches",
   play: async ({ canvasElement }) => {

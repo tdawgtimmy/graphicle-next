@@ -75,6 +75,9 @@ function ComboboxInput({
             data-slot="input-group-button"
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}
+            // Not a tab stop: the arrow keys already open the list from the
+            // input.
+            tabIndex={-1}
           />
         )}
         {showClear && <ComboboxClear disabled={disabled} />}

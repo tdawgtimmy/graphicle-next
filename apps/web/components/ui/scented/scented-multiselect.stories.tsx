@@ -177,27 +177,103 @@ export const Only: Story = {
 };
 
 export const Keyboard: Story = {
-  name: "focus should go to the option, then to its Only button",
+  name: "should be fully usable from the keyboard",
+  play: async ({ args, canvasElement, step }) => {
+    const { body, trigger, option, closed } = setup(canvasElement);
+    const search = () => body.getByRole("searchbox");
+    const only = (name: string) =>
+      body.getByRole("button", { name: `Only ${name}` });
+    const press = (keys: string) => userEvent.keyboard(keys);
+    const focused = (element: () => HTMLElement) =>
+      waitFor(() => expect(element()).toHaveFocus());
+
+    for (const key of ["{Enter}", " ", "{ArrowDown}", "{ArrowUp}"]) {
+      await step(`opens with "${key}"`, async () => {
+        trigger().focus();
+        await press(key);
+        await focused(search);
+        await press("{Escape}");
+        await closed();
+        await focused(trigger);
+      });
+    }
+
+    await step("arrows move through the rows, All included", async () => {
+      await press("{Enter}");
+      await focused(search);
+      await press("{ArrowDown}");
+      await focused(() => option(/^all$/i));
+      await press("{ArrowUp}");
+      await focused(search);
+      await press("{ArrowDown}{ArrowDown}");
+      await focused(() => option(/banana/i));
+      await press("{End}");
+      await focused(() => option(/pineapple/i));
+      await press("{ArrowDown}");
+      await focused(() => option(/pineapple/i));
+      await press("{Home}");
+      await focused(() => option(/^all$/i));
+    });
+
+    await step("Right reaches Only, Left returns", async () => {
+      await press("{ArrowDown}{ArrowRight}");
+      await focused(() => only("Banana"));
+      await press("{ArrowLeft}");
+      await focused(() => option(/banana/i));
+    });
+
+    await step("the list is a single tab stop", async () => {
+      await userEvent.tab();
+      await focused(() => body.getByRole("button", { name: "Apply" }));
+      await userEvent.tab({ shift: true });
+      await focused(() => option(/banana/i));
+      await userEvent.tab({ shift: true });
+      await focused(search);
+      await userEvent.tab();
+      await focused(() => option(/banana/i));
+    });
+
+    await step("typing on a row searches", async () => {
+      await press("berr");
+      await expect(search()).toHaveValue("berr");
+      await userEvent.clear(search());
+    });
+
+    await step("Space and Enter toggle, Ctrl+Enter applies", async () => {
+      await press("{ArrowDown}{ArrowDown} ");
+      await expect(option(/banana/i)).not.toBeChecked();
+      await press("{Enter}");
+      await expect(option(/banana/i)).toBeChecked();
+      await press("{ArrowRight}{Enter}");
+      await expect(option(/broccoli/i)).not.toBeChecked();
+      await expect(args.onValueChange).not.toHaveBeenCalled();
+
+      await press("{Control>}{Enter}{/Control}");
+      await closed();
+      await expect(args.onValueChange).toHaveBeenCalledWith({
+        type: "only",
+        values: [banana],
+      });
+      await focused(trigger);
+    });
+  },
+};
+
+export const KeyboardWithoutSearch: Story = {
+  name: "searchable: false, should open on All and jump by first letter",
+  args: { searchable: false },
   play: async ({ canvasElement }) => {
-    const { body, open, option } = setup(canvasElement);
-    await open();
+    const { trigger, option } = setup(canvasElement);
+    const focused = (element: () => HTMLElement) =>
+      waitFor(() => expect(element()).toHaveFocus());
 
-    option(/banana/i).focus();
-    await userEvent.keyboard("{Enter}");
-    await expect(option(/banana/i)).not.toBeChecked();
-    await userEvent.keyboard(" ");
-    await expect(option(/banana/i)).toBeChecked();
-
-    await userEvent.tab();
-    await expect(
-      body.getByRole("button", { name: "Only Banana" })
-    ).toHaveFocus();
-    await userEvent.keyboard("{Enter}");
-    await expect(option(/banana/i)).toBeChecked();
-    await expect(option(/broccoli/i)).not.toBeChecked();
-
-    await userEvent.tab();
-    await expect(option(/broccoli/i)).toHaveFocus();
+    trigger().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await focused(() => option(/^all$/i));
+    await userEvent.keyboard("{ArrowUp}");
+    await focused(() => option(/^all$/i));
+    await userEvent.keyboard("g");
+    await focused(() => option(/grapes/i));
   },
 };
 

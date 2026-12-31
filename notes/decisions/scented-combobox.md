@@ -270,8 +270,7 @@ button is overlaid, so the row doesn't move.
 It first sat right after the label. That put it where one aims to tick an option,
 inviting accidental clicks, so it moved to the count's place.
 
-Keyboard access follows `FileSelectionItem`: focus goes to the option, shown on
-the whole row, then Tab reaches its button. Enter or Space toggles the option.
+See "Keyboard navigation" below for how the button is reached.
 
 ## "All" is a default, not a meaning of empty
 
@@ -296,3 +295,68 @@ Instead, options don't come and go. The caller passes every option, and one that
 another filter has emptied scores 0. The multiselect lists it last, disabled, in
 its current state. The user can't tick or untick it directly; **All** can tick
 or untick it, and **Only** can untick it.
+
+## Keyboard navigation
+
+**Date:** 2026-12-31
+
+The multiselect behaves like Select and Combobox:
+
+| Keys | Action |
+|---|---|
+| Tab | focuses the trigger |
+| Enter, Space, Up, Down | opens the popover |
+| Up, Down, Home, End | move between options, "All" included; no wrapping |
+| Right, Left | reach a row's "Only" button, and return |
+| Space, Enter | toggle the option |
+| Cmd or Ctrl + Enter | apply |
+| Escape | close and discard |
+
+The list is a single tab stop, so Tab goes search, list, Apply however long the
+list is. Focus starts in the search box, as in the Combobox, or on "All" without
+one, as in the Select. Typing on a row moves to the search box; without one it
+jumps by first letter. Disabled options are skipped.
+
+This replaces tabbing from each option to its button, which followed
+`FileSelectionItem` but made every row two tab stops.
+
+**Apply hint.** The footer shows the shortcut (⌘↵ on Apple devices, Ctrl ↵
+elsewhere), since nothing else would reveal it.
+
+**Enter does not open the Combobox.** We keep the shadcn default: in a text
+input, Enter is associated with entering a search.
+
+## Where focus shows
+
+**Date:** 2026-12-31
+
+| Where you are | What shows |
+|---|---|
+| Closed trigger | ring |
+| Search box | text cursor only |
+| Options and "All" | background highlight |
+| "Only" | row highlight and underline |
+| Apply | ring |
+
+This follows the Select, where options are highlighted rather than ringed, and
+the Combobox, whose popup input has no ring. "Only" looks the same from the
+keyboard as under the mouse.
+
+The Combobox's caret button is no longer a tab stop. This departs from the
+shadcn default; the arrow keys already open the list from the input.
+
+## Down on the last option does not reach Apply
+
+**Date:** 2026-12-31
+
+Arrow keys stay within the options; Down on the last one does nothing.
+
+- **Consistency:** the Select stops at its last option.
+- **Accidental commits:** holding Down through a long list would overshoot onto
+  Apply, and the next Enter, the key used to tick options, would apply and close.
+- **Already close:** Tab goes from any option to Apply, and Cmd or Ctrl + Enter
+  applies without moving.
+
+Up from "All" does reach the search box. That is not the same case: the search
+box and the list work together to choose options, while Apply commits them.
+Crossing into it should take a deliberate key.

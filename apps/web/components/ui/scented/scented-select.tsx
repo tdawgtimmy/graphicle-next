@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectItemScent,
   SelectItemScentLabel,
@@ -106,21 +107,24 @@ function ScentedSelect<Value>({
           </span>
         </SelectTrigger>
         <SelectContent align="start" alignItemWithTrigger={false}>
-          <SelectItem value={RESET}>All</SelectItem>
-          {orderedItems.map((item, index) => {
-            const entry = scentByItem.get(item);
-            return (
-              <SelectItem key={index} value={item}>
-                <span className="flex-1 truncate">{getItemLabel(item)}</span>
-                {showCounts && (
-                  <SelectItemScentLabel className="tabular-nums">
-                    {(entry?.scent ?? 0).toLocaleString()}
-                  </SelectItemScentLabel>
-                )}
-                <SelectItemScent ratio={entry?.ratio ?? 0} />
-              </SelectItem>
-            );
-          })}
+          {/* The group supplies the inset around the list. */}
+          <SelectGroup>
+            <SelectItem value={RESET}>All</SelectItem>
+            {orderedItems.map((item, index) => {
+              const entry = scentByItem.get(item);
+              return (
+                <SelectItem key={index} value={item}>
+                  <span className="flex-1 truncate">{getItemLabel(item)}</span>
+                  {showCounts && (
+                    <SelectItemScentLabel className="tabular-nums">
+                      {(entry?.scent ?? 0).toLocaleString()}
+                    </SelectItemScentLabel>
+                  )}
+                  <SelectItemScent ratio={entry?.ratio ?? 0} />
+                </SelectItem>
+              );
+            })}
+          </SelectGroup>
         </SelectContent>
       </Select>
     </ScentedField>
