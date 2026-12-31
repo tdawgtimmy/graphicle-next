@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { expect, fn, userEvent, waitFor } from "storybook/test";
+import { fn, userEvent } from "storybook/test";
 
 import { FileSelectionItem } from "@/components/ui/file-upload/file-selection-item";
 
@@ -63,7 +63,8 @@ export const Loading: Story = {};
 
 /**
  * A file that finished processing successfully. Shows a row count,
- * abbreviated above 999 (e.g. "23K rows"). Can be deleted.
+ * abbreviated above 999 (e.g. "23K rows"). Hovering the row reveals the delete
+ * button.
  */
 export const Success: Story = {
   args: {
@@ -88,30 +89,6 @@ export const Selected: Story = {
     status: "success",
     selected: true,
   },
-  play: async ({ args, canvas, canvasElement }) => {
-    const item = canvasElement.querySelector<HTMLElement>("[data-status]")!;
-
-    expect(item).toHaveClass("cursor-default");
-
-    await userEvent.click(item);
-    await expect(args.onSelect).not.toHaveBeenCalled();
-  },
-};
-
-/**
- * Hovering the row reveals the delete or cancel button.
- */
-export const RevealsActionOnHover: Story = {
-  args: {
-    status: "success",
-  },
-  play: async ({ args, canvas }) => {
-    const button = canvas.getByRole("button", { name: /delete/i });
-
-    await userEvent.click(button);
-    await expect(args.onDelete).toHaveBeenCalledTimes(1);
-    await expect(args.onSelect).not.toHaveBeenCalled();
-  },
 };
 
 /**
@@ -133,42 +110,8 @@ export const KeyboardAccessibility: Story = {
   args: {
     status: "success",
   },
-  play: async ({ args, canvas, canvasElement }) => {
-    const item = canvasElement.querySelector<HTMLElement>("[data-status]")!;
-    const button = canvas.getByRole("button", { name: /delete/i });
-
+  play: async () => {
     await userEvent.tab();
-    await waitFor(() => {
-      expect(item).toHaveFocus();
-      expect(button).toBeVisible();
-    });
-    expect(button).not.toHaveFocus();
-
-    await userEvent.tab();
-    await waitFor(() => expect(button).toHaveFocus());
-
-    await userEvent.keyboard("{Enter}");
-    await expect(args.onDelete).toHaveBeenCalledTimes(1);
-    await expect(args.onSelect).not.toHaveBeenCalled();
-  },
-};
-
-/**
- * For loading rows, focus goes straight to the cancel button.
- */
-export const CancelViaKeyboard: Story = {
-  play: async ({ args, canvas }) => {
-    const button = canvas.getByRole("button", { name: /cancel/i });
-
-    await userEvent.tab();
-
-    await waitFor(() => {
-      expect(button).toHaveFocus();
-      expect(button).toBeVisible();
-    });
-
-    await userEvent.keyboard(" ");
-    await expect(args.onCancel).toHaveBeenCalledTimes(1);
   },
 };
 

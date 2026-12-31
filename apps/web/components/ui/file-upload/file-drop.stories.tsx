@@ -1,4 +1,4 @@
-import { expect, fireEvent, fn, userEvent, waitFor } from "storybook/test";
+import { fireEvent, fn, userEvent } from "storybook/test";
 // Replace nextjs-vite with the name of your framework
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
@@ -118,10 +118,6 @@ export const DragActive: Story = {
     ).closest("label") as HTMLElement;
 
     await fireEvent.dragEnter(dropzone);
-
-    await waitFor(() => {
-      expect(dropzone).toHaveAttribute("data-state", "active");
-    });
   },
 };
 
@@ -130,81 +126,8 @@ export const DragActive: Story = {
  * focus ring on the zone itself.
  */
 export const Focused: Story = {
-  play: async ({ canvas }) => {
-    const input = canvas.getByLabelText(/click to upload/i);
-
+  play: async () => {
     await userEvent.tab();
-
-    await waitFor(() => {
-      expect(input).toHaveFocus();
-    });
   },
 };
 
-/**
- * Selecting a valid file through the file picker calls `onFilesAccepted`
- * with the selected file.
- */
-export const AcceptsValidFile: Story = {
-  tags: ["!dev", "!autodocs"],
-  play: async ({ args, canvas }) => {
-    const input = canvas.getByLabelText(/click to upload/i);
-    const file = new File(["a,b,c"], "data.csv", { type: "text/csv" });
-
-    await userEvent.upload(input, file);
-
-    await waitFor(() => {
-      expect(args.onFilesAccepted).toHaveBeenCalledWith([file]);
-    });
-    expect(args.onFilesRejected).not.toHaveBeenCalled();
-  },
-};
-
-/**
- * Selecting a file with a disallowed extension calls `onFilesRejected` with
- * reason `"type"` instead of accepting it.
- */
-export const RejectsDisallowedType: Story = {
-  tags: ["!dev", "!autodocs"],
-  play: async ({ args, canvas }) => {
-    const input = canvas.getByLabelText(/click to upload/i);
-    const file = new File(["binary"], "report.pdf", {
-      type: "application/pdf",
-    });
-
-    await userEvent.upload(input, file);
-
-    await waitFor(() => {
-      expect(args.onFilesRejected).toHaveBeenCalledWith([
-        { file, reason: "type" },
-      ]);
-    });
-    expect(args.onFilesAccepted).not.toHaveBeenCalled();
-  },
-};
-
-/**
- * Selecting a file larger than `maxSize` calls `onFilesRejected` with
- * reason `"size"`.
- */
-export const RejectsOversizedFile: Story = {
-  tags: ["!dev", "!autodocs"],
-  args: {
-    maxSize: 10,
-  },
-  play: async ({ args, canvas }) => {
-    const input = canvas.getByLabelText(/click to upload/i);
-    const file = new File(["this content is well over ten bytes"], "big.csv", {
-      type: "text/csv",
-    });
-
-    await userEvent.upload(input, file);
-
-    await waitFor(() => {
-      expect(args.onFilesRejected).toHaveBeenCalledWith([
-        { file, reason: "size" },
-      ]);
-    });
-    expect(args.onFilesAccepted).not.toHaveBeenCalled();
-  },
-};

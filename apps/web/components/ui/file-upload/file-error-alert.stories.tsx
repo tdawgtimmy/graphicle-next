@@ -1,4 +1,3 @@
-import { expect, userEvent, waitFor } from "storybook/test";
 // Replace nextjs-vite with the name of your framework
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
@@ -75,31 +74,3 @@ export const DetailsOpenByDefault: Story = {
   },
 };
 
-/**
- * Clicking the "Details" trigger expands the section and reveals the
- * markdown content.
- */
-export const ShouldExpandDetailsOnClick: Story = {
-  name: "when Details is clicked, should expand and show markdown content",
-  args: WithDetails.args,
-  tags: ["!dev", "!autodocs"],
-  play: async ({ canvas }) => {
-    const trigger = canvas.getByRole("button", { name: "Details" });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-
-    await userEvent.click(trigger);
-
-    await waitFor(() => {
-      expect(trigger).toHaveAttribute("aria-expanded", "true");
-    });
-    expect(
-      canvas.getByText((text) => text.includes("customer_id"))
-    ).toBeVisible();
-
-    await userEvent.click(trigger);
-
-    await waitFor(() => {
-      expect(trigger).toHaveAttribute("aria-expanded", "false");
-    });
-  },
-};

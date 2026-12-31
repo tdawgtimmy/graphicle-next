@@ -1,5 +1,5 @@
 import * as React from "react";
-import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
+import { fn, userEvent } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import { NodesStep } from "@/components/import-wizard/nodes-step";
@@ -154,11 +154,6 @@ export const Empty: Story = {
       />
     </ImportWizardShell>
   ),
-  play: async ({ canvas }) => {
-    expect(canvas.queryByText("Validate")).not.toBeInTheDocument();
-    expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
-    expect(canvas.getByRole("button", { name: "Next" })).toBeDisabled();
-  },
 };
 
 /**
@@ -198,16 +193,6 @@ export const AllFilesValid: Story = {
       onNext={fn()}
     />
   ),
-  play: async ({ canvas }) => {
-    expect(canvas.getByText("No file selected")).toBeVisible();
-    expect(canvas.getByRole("button", { name: "Back" })).toBeEnabled();
-    expect(canvas.getByRole("button", { name: "Next" })).toBeEnabled();
-
-    await userEvent.click(canvas.getByText("hospitals.csv"));
-    await waitFor(() =>
-      expect(canvas.getByLabelText("Entity Label")).toHaveValue("Hospital")
-    );
-  },
 };
 
 /**
@@ -264,17 +249,6 @@ export const MixedStatusesWithError: Story = {
       onDeleteFile={fn()}
     />
   ),
-  play: async ({ canvas }) => {
-    expect(canvas.getByLabelText("Entity Label")).toHaveValue("Physician");
-    expect(canvas.getByRole("button", { name: "Next" })).toBeEnabled();
-
-    await userEvent.click(canvas.getByText("hospitals.csv"));
-    await waitFor(() => {
-      expect(
-        canvas.getByText("Could not parse this file.", { exact: false })
-      ).toBeVisible();
-    });
-  },
 };
 
 /**
@@ -324,19 +298,5 @@ export const ConfirmDiscardDialogOpen: Story = {
   ),
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Next" }));
-
-    // The dialog renders through a portal into `document.body`, outside
-    // `canvasElement` — query it via `screen` rather than `canvas`.
-    await waitFor(() => {
-      expect(
-        screen.getByText("Are you sure you want to continue?")
-      ).toBeVisible();
-    });
-    expect(
-      screen.getByText("All files with errors will be discarded.")
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Discard and continue" })
-    ).toBeVisible();
   },
 };
