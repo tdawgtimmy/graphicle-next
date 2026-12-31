@@ -18,23 +18,28 @@ const produce: Produce[] = [
   { label: "Broccoli", count: 210 },
   { label: "Carrot", count: 90 },
 ];
+const [apple, banana] = produce;
 
 /**
- * A multiple-selection list where each option shows an embedded "scent" bar
- * scaled to a count. Ticking options only edits a draft; nothing is committed
- * until Apply, and closing any other way discards the draft.
+ * A multiple-selection filter. Ticking options only edits a draft; nothing is
+ * committed until Apply, and closing any other way discards the draft.
  */
 const meta: Meta<typeof ScentedMultiSelect<Produce>> = {
   title: "ui/scented/ScentedMultiSelect",
   component: ScentedMultiSelect,
   tags: ["autodocs"],
   args: {
+    label: "Produce",
     items: produce,
     getItemScent: (item: Produce) => item.count,
     getItemLabel: (item: Produce) => item.label,
-    label: "Produce",
-    className: "w-48",
     onValueChange: fn(),
+  },
+  argTypes: {
+    labelPosition: {
+      control: "inline-radio",
+      options: ["inline", "above", "left"],
+    },
   },
   parameters: {
     layout: "centered",
@@ -44,6 +49,28 @@ const meta: Meta<typeof ScentedMultiSelect<Produce>> = {
 export default meta;
 
 type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+
+export const LabelAbove: Story = {
+  name: 'labelPosition: "above"',
+  args: { labelPosition: "above" },
+};
+
+export const LabelLeft: Story = {
+  name: 'labelPosition: "left"',
+  args: { labelPosition: "left" },
+};
+
+export const WithoutCounts: Story = {
+  name: "showCounts: false",
+  args: { showCounts: false },
+};
+
+export const OrderedByInsertion: Story = {
+  name: "orderByScent: false (insertion order)",
+  args: { orderByScent: false },
+};
 
 /** The popover is portalled, so queries go through the document body. */
 function setup(canvasElement: HTMLElement) {
@@ -61,25 +88,16 @@ function setup(canvasElement: HTMLElement) {
   };
 }
 
-export const Default: Story = {};
-
 export const WithSelection: Story = {
   args: {
-    defaultValue: [produce[1], produce[6]],
+    defaultValue: { type: "only", values: [apple, banana] },
   },
   play: async ({ canvasElement }) => {
     const { trigger, open, option } = setup(canvasElement);
-    await expect(trigger()).toHaveTextContent("2");
+    await expect(trigger()).toHaveTextContent("Apple, +1");
     await open();
     await expect(option(/banana/i)).toBeChecked();
-    await expect(option(/^apple/i)).not.toBeChecked();
-  },
-};
-
-export const OrderedByInsertion: Story = {
-  name: "orderByScent: false (insertion order)",
-  args: {
-    orderByScent: false,
+    await expect(option(/^apple/i)).toBeChecked();
   },
 };
 
@@ -91,23 +109,24 @@ export const CommitsOnApply: Story = {
     await userEvent.click(option(/banana/i));
     await userEvent.click(option(/^apple/i));
     await expect(args.onValueChange).not.toHaveBeenCalled();
-    await expect(trigger()).not.toHaveTextContent("2");
+    await expect(trigger()).toHaveTextContent("All");
 
     await userEvent.click(body.getByRole("button", { name: "Apply" }));
     await closed();
     await expect(args.onValueChange).toHaveBeenCalledTimes(1);
-    await expect(args.onValueChange).toHaveBeenCalledWith([
-      produce[1],
-      produce[0],
-    ]);
-    await expect(trigger()).toHaveTextContent("2");
+    // In the order of `items`, not the order ticked.
+    await expect(args.onValueChange).toHaveBeenCalledWith({
+      type: "only",
+      values: [apple, banana],
+    });
+    await expect(trigger()).toHaveTextContent("Apple, +1");
   },
 };
 
 export const DiscardsOnDismiss: Story = {
   name: "when dismissed without Apply, should discard the draft",
   args: {
-    defaultValue: [produce[1]],
+    defaultValue: { type: "only", values: [banana] },
   },
   play: async ({ args, canvasElement, step }) => {
     const { trigger, open, option, closed } = setup(canvasElement);
@@ -137,9 +156,9 @@ export const DiscardsOnDismiss: Story = {
 };
 
 export const ClearNeedsApply: Story = {
-  name: "when Clear is clicked, should only empty the draft until Apply",
+  name: "when Clear is applied, should report all",
   args: {
-    defaultValue: [produce[1]],
+    defaultValue: { type: "only", values: [banana] },
   },
   play: async ({ args, canvasElement }) => {
     const { body, trigger, open, option, closed } = setup(canvasElement);
@@ -147,12 +166,32 @@ export const ClearNeedsApply: Story = {
     await userEvent.click(body.getByRole("button", { name: "Clear" }));
     await expect(option(/banana/i)).not.toBeChecked();
     await expect(args.onValueChange).not.toHaveBeenCalled();
-    await expect(trigger()).toHaveTextContent("1");
+    await expect(trigger()).toHaveTextContent("Banana");
 
     await userEvent.click(body.getByRole("button", { name: "Apply" }));
     await closed();
-    await expect(args.onValueChange).toHaveBeenCalledWith([]);
-    await expect(trigger()).not.toHaveTextContent("1");
+    await expect(args.onValueChange).toHaveBeenCalledWith({ type: "all" });
+    await expect(trigger()).toHaveTextContent("All");
+  },
+};
+
+export const EmptyMeansNone: Story = {
+  name: "emptyMeansAll: false",
+  args: {
+    emptyMeansAll: false,
+    defaultValue: { type: "only", values: [banana] },
+  },
+  play: async ({ args, canvasElement }) => {
+    const { body, trigger, open, closed } = setup(canvasElement);
+    await open();
+    await userEvent.click(body.getByRole("button", { name: "Clear" }));
+    await userEvent.click(body.getByRole("button", { name: "Apply" }));
+    await closed();
+    await expect(args.onValueChange).toHaveBeenCalledWith({
+      type: "only",
+      values: [],
+    });
+    await expect(trigger()).toHaveTextContent("None");
   },
 };
 
@@ -163,7 +202,7 @@ export const Search: Story = {
     await open();
     await userEvent.click(option(/banana/i));
 
-    const search = body.getByRole("searchbox", { name: "Search options" });
+    const search = body.getByRole("searchbox", { name: "Search Produce" });
     await userEvent.type(search, "BERR");
     await expect(body.getAllByRole("checkbox")).toHaveLength(1);
     await expect(option(/blueberry/i)).toBeInTheDocument();
@@ -173,6 +212,9 @@ export const Search: Story = {
     await expect(body.getByText("No results found.")).toBeInTheDocument();
 
     await userEvent.click(body.getByRole("button", { name: "Apply" }));
-    await expect(args.onValueChange).toHaveBeenCalledWith([produce[1]]);
+    await expect(args.onValueChange).toHaveBeenCalledWith({
+      type: "only",
+      values: [banana],
+    });
   },
 };

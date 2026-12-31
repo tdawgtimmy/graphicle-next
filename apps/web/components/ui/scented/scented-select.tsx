@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -10,41 +11,59 @@ import {
   SelectItemScent,
   SelectItemScentLabel,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import {
-  useScentedItems,
-  type ScentScaleFactory,
-} from "@/components/ui/scented/use-scented-items";
+  emptyText,
+  RESET,
+  ScentedField,
+  type Reset,
+  type ScentedFilterProps,
+} from "@/components/ui/scented/scented-field";
+import { selectedValues } from "@/components/ui/scented/selection";
+import { useScentedItems } from "@/components/ui/scented/use-scented-items";
+import { useSelection } from "@/components/ui/scented/use-selection";
 
-interface ScentedSelectProps<
-  Value,
-  Multiple extends boolean | undefined = false,
-> extends Omit<SelectPrimitive.Root.Props<Value, Multiple>, "items"> {
-  items: readonly Value[];
-  getItemScent: (item: Value) => number;
-  getItemLabel?: (item: Value) => React.ReactNode;
-  scale?: ScentScaleFactory;
-  /** Whether to order items by scent, highest first. @default true */
-  orderByScent?: boolean;
-  /** Whether to show the raw scent value next to each item's label. @default false */
-  showScentLabel?: boolean;
-  placeholder?: string;
-  className?: string;
-}
+/** Single selection. For multiple selection, use `ScentedMultiSelect`. */
+interface ScentedSelectProps<Value>
+  extends
+    ScentedFilterProps<Value>,
+    Omit<
+      SelectPrimitive.Root.Props<unknown>,
+      | keyof ScentedFilterProps<Value>
+      | "children"
+      | "multiple"
+      | "itemToStringLabel"
+      | "itemToStringValue"
+      | "isItemEqualToValue"
+    > {}
 
-function ScentedSelect<Value, Multiple extends boolean | undefined = false>({
+function ScentedSelect<Value>({
+  label,
+  labelPosition = "inline",
   items,
   getItemScent,
   getItemLabel = (item) => String(item),
   scale,
   orderByScent = true,
-  showScentLabel = false,
-  placeholder,
+  showCounts = true,
+  emptyMeansAll = true,
+  value,
+  defaultValue,
+  onValueChange,
   className,
-  multiple,
   ...props
-}: ScentedSelectProps<Value, Multiple>) {
+}: ScentedSelectProps<Value>) {
+  const id = React.useId();
+  const labelId = `${id}-label`;
+
+  const [selection, commit] = useSelection({
+    value,
+    defaultValue,
+    emptyMeansAll,
+    onValueChange,
+  });
+  const selected = selectedValues(selection).at(0);
+
   const { orderedItems, scentByItem } = useScentedItems(
     items,
     getItemScent,
@@ -53,38 +72,58 @@ function ScentedSelect<Value, Multiple extends boolean | undefined = false>({
   );
 
   return (
-    <Select multiple={multiple} {...props}>
-      <SelectTrigger className={className}>
-        <SelectValue placeholder={placeholder}>
-          {(value: Value | Value[] | null) => {
-            if (Array.isArray(value)) {
-              return value.length > 0
-                ? `${value.length} selected`
-                : placeholder;
-            }
-            return value != null ? getItemLabel(value) : placeholder;
-          }}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {orderedItems.map((item, index) => {
-          const entry = scentByItem.get(item);
-          return (
-            <SelectItem key={index} value={item}>
-              <span className="flex items-center gap-1">
-                {getItemLabel(item)}
-                {showScentLabel && (
-                  <SelectItemScentLabel>
-                    ({(entry?.scent ?? 0).toLocaleString()})
+    <ScentedField
+      label={label}
+      labelPosition={labelPosition}
+      labelId={labelId}
+      controlId={id}
+    >
+      <Select<Value | Reset>
+        {...props}
+        value={selected ?? RESET}
+        onValueChange={(next) =>
+          commit(next === RESET || next === null ? [] : [next as Value])
+        }
+      >
+        <SelectTrigger
+          id={id}
+          aria-labelledby={labelId}
+          className={cn("w-56", className)}
+        >
+          <span className="flex min-w-0 flex-1 gap-1">
+            {labelPosition === "inline" && (
+              <span id={labelId} className="text-muted-foreground">
+                {label}:
+              </span>
+            )}
+            <span className="truncate">
+              {selected === undefined
+                ? emptyText(selection)
+                : getItemLabel(selected)}
+            </span>
+          </span>
+        </SelectTrigger>
+        <SelectContent align="start" alignItemWithTrigger={false}>
+          <SelectItem value={RESET}>
+            {emptyMeansAll ? "All" : "None"}
+          </SelectItem>
+          {orderedItems.map((item, index) => {
+            const entry = scentByItem.get(item);
+            return (
+              <SelectItem key={index} value={item}>
+                <span className="flex-1 truncate">{getItemLabel(item)}</span>
+                {showCounts && (
+                  <SelectItemScentLabel className="tabular-nums">
+                    {(entry?.scent ?? 0).toLocaleString()}
                   </SelectItemScentLabel>
                 )}
-              </span>
-              <SelectItemScent ratio={entry?.ratio ?? 0} />
-            </SelectItem>
-          );
-        })}
-      </SelectContent>
-    </Select>
+                <SelectItemScent ratio={entry?.ratio ?? 0} />
+              </SelectItem>
+            );
+          })}
+        </SelectContent>
+      </Select>
+    </ScentedField>
   );
 }
 

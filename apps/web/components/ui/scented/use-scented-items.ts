@@ -7,7 +7,6 @@ import {
   type ScentScaleFactory,
 } from "@/components/ui/scented/scent-scale";
 
-export { defaultScentScale } from "@/components/ui/scented/scent-scale";
 export type { ScentScaleFactory } from "@/components/ui/scented/scent-scale";
 
 export interface ScentEntry {

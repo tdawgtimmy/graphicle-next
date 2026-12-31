@@ -3,18 +3,12 @@ import { describe, expect, it } from "vitest";
 import { computeScentRatios } from "@/components/ui/scented/scent-scale";
 
 describe("computeScentRatios", () => {
-  it("maps the max value to 1 and the min value to 0", () => {
-    const toRatio = computeScentRatios([4, 15, 62, 90, 120, 210, 340]);
-    expect(toRatio(340)).toBe(1);
-    expect(toRatio(4)).toBe(0);
-  });
-
-  it("matches the sqrt-scale math for a known domain", () => {
-    // domain [4, 340]; sqrt(120) normalized against sqrt(4)..sqrt(340)
+  it("is linear and zero-based by default", () => {
     const toRatio = computeScentRatios([4, 340, 120]);
-    const expected =
-      (Math.sqrt(120) - Math.sqrt(4)) / (Math.sqrt(340) - Math.sqrt(4));
-    expect(toRatio(120)).toBeCloseTo(expected, 10);
+    expect(toRatio(340)).toBe(1);
+    expect(toRatio(120)).toBeCloseTo(120 / 340, 10);
+    expect(toRatio(4)).toBeCloseTo(4 / 340, 10);
+    expect(toRatio(0)).toBe(0);
   });
 
   it("handles a degenerate domain (all equal, > 0) without NaN", () => {

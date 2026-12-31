@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
+import { ChevronsUpDownIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   ComboboxItemScent,
   ComboboxItemScentLabel,
@@ -17,30 +17,21 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
-  useScentedItems,
-  type ScentScaleFactory,
-} from "@/components/ui/scented/use-scented-items";
+  emptyText,
+  ScentedField,
+  type ScentedFilterProps,
+} from "@/components/ui/scented/scented-field";
+import { selectedValues } from "@/components/ui/scented/selection";
+import { useScentedItems } from "@/components/ui/scented/use-scented-items";
+import { useSelection } from "@/components/ui/scented/use-selection";
 
-interface ScentedMultiSelectProps<Value> {
-  items: readonly Value[];
-  getItemScent: (item: Value) => number;
-  /** Text for each option. The search box matches against it. */
-  getItemLabel?: (item: Value) => string;
-  scale?: ScentScaleFactory;
-  /** Whether to order items by scent, highest first. @default true */
-  orderByScent?: boolean;
-  /** The applied selection, when controlled. */
-  value?: readonly Value[];
-  /** The initially applied selection, when uncontrolled. */
-  defaultValue?: readonly Value[];
-  /** Called only when Apply commits a selection that differs from the last one. */
-  onValueChange?: (value: Value[]) => void;
-  /** Text on the trigger button. */
-  label?: React.ReactNode;
+interface ScentedMultiSelectProps<Value> extends ScentedFilterProps<Value> {
+  /** Called only when Apply commits a selection that filters differently. */
+  onValueChange?: ScentedFilterProps<Value>["onValueChange"];
+  /** @default `Search ${label}` */
   searchPlaceholder?: string;
-  emptyMessage?: React.ReactNode;
-  disabled?: boolean;
-  className?: string;
+  /** Shown when the typed search matches nothing. */
+  noResultsMessage?: React.ReactNode;
 }
 
 /**
@@ -48,23 +39,34 @@ interface ScentedMultiSelectProps<Value> {
  * only Apply commits it. See `notes/decisions/scented-combobox.md`.
  */
 function ScentedMultiSelect<Value>({
+  label,
+  labelPosition = "inline",
   items,
   getItemScent,
   getItemLabel = (item) => String(item),
   scale,
   orderByScent = true,
+  showCounts = true,
+  emptyMeansAll = true,
   value,
-  defaultValue = [],
+  defaultValue,
   onValueChange,
-  label = "Select",
-  searchPlaceholder = "Search",
-  emptyMessage = "No results found.",
+  searchPlaceholder = `Search ${label}`,
+  noResultsMessage = "No results found.",
   disabled,
   className,
 }: ScentedMultiSelectProps<Value>) {
-  const [uncontrolledValue, setUncontrolledValue] =
-    React.useState(defaultValue);
-  const applied = value ?? uncontrolledValue;
+  const id = React.useId();
+  const labelId = `${id}-label`;
+  const valueId = `${id}-value`;
+
+  const [selection, commit] = useSelection({
+    value,
+    defaultValue,
+    emptyMeansAll,
+    onValueChange,
+  });
+  const applied = selectedValues(selection);
 
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
@@ -100,95 +102,116 @@ function ScentedMultiSelect<Value>({
     });
   }
 
+  // Reported in the order of `items`, not tick or scent order, so the summary
+  // doesn't change its first name when counts do. Values no longer in `items`
+  // (cross-filtered away) are kept at the end.
+  function inItemOrder(values: ReadonlySet<Value>) {
+    const known = items.filter((item) => values.has(item));
+    const knownSet = new Set(known);
+    return [...known, ...[...values].filter((item) => !knownSet.has(item))];
+  }
+
   function apply() {
-    const unchanged =
-      draft.size === applied.length && applied.every((item) => draft.has(item));
-    if (!unchanged) {
-      const next = Array.from(draft);
-      setUncontrolledValue(next);
-      onValueChange?.(next);
-    }
+    commit(inItemOrder(draft));
     setOpen(false);
   }
 
+  const summary = inItemOrder(new Set(applied));
+
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger
-        disabled={disabled}
-        render={
-          <Button
-            variant="outline"
-            className={cn("justify-between", className)}
-          />
-        }
-      >
-        {label}
-        <span className="flex items-center gap-1">
-          {applied.length > 0 && (
-            <Badge variant="secondary">{applied.length}</Badge>
-          )}
+    <ScentedField
+      label={label}
+      labelPosition={labelPosition}
+      labelId={labelId}
+      controlId={id}
+    >
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger
+          id={id}
+          aria-labelledby={`${labelId} ${valueId}`}
+          disabled={disabled}
+          render={
+            <Button
+              variant="outline"
+              className={cn("w-56 justify-between", className)}
+            />
+          }
+        >
+          <span className="flex min-w-0 flex-1 gap-1">
+            {labelPosition === "inline" && (
+              <span id={labelId} className="text-muted-foreground">
+                {label}:
+              </span>
+            )}
+            <span id={valueId} className="flex min-w-0">
+              <span className="truncate">
+                {summary.length > 0
+                  ? getItemLabel(summary[0])
+                  : emptyText(selection)}
+              </span>
+              {summary.length > 1 && (
+                <span className="shrink-0">, +{summary.length - 1}</span>
+              )}
+            </span>
+          </span>
           <ChevronsUpDownIcon className="text-muted-foreground" />
-        </span>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="max-h-(--available-height) w-64 gap-0 p-0"
-      >
-        <div className="border-b p-1">
-          <Input
-            type="search"
-            aria-label="Search options"
-            placeholder={searchPlaceholder}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-        {visibleItems.length > 0 ? (
-          <ul className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1">
-            {visibleItems.map((item, index) => {
-              const entry = scentByItem.get(item);
-              const checked = draft.has(item);
-              return (
-                <li key={index}>
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={checked}
-                    className="relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left text-xs/relaxed outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
-                    onClick={() => toggle(item)}
-                  >
-                    <CheckIcon
-                      aria-hidden
-                      className={cn(
-                        "size-3.5 shrink-0",
-                        !checked && "opacity-0"
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="max-h-(--available-height) w-64 gap-0 p-0"
+        >
+          <div className="border-b p-1">
+            <Input
+              type="search"
+              aria-label={searchPlaceholder}
+              placeholder={searchPlaceholder}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+          {visibleItems.length > 0 ? (
+            <ul className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1">
+              {visibleItems.map((item, index) => {
+                const entry = scentByItem.get(item);
+                const checked = draft.has(item);
+                return (
+                  <li key={index}>
+                    <label className="relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-xs/relaxed select-none hover:bg-accent hover:text-accent-foreground has-focus-visible:bg-accent has-focus-visible:text-accent-foreground">
+                      {/* Sized to the check gutter of Select and Combobox, so
+                          labels and bars line up across the three. */}
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => toggle(item)}
+                        className="size-3.5 [&_[data-slot=checkbox-indicator]>svg]:size-3"
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        {getItemLabel(item)}
+                      </span>
+                      {showCounts && (
+                        <ComboboxItemScentLabel className="tabular-nums">
+                          {(entry?.scent ?? 0).toLocaleString()}
+                        </ComboboxItemScentLabel>
                       )}
-                    />
-                    <span className="min-w-0 flex-1 truncate">
-                      {getItemLabel(item)}
-                    </span>
-                    <ComboboxItemScentLabel className="tabular-nums">
-                      {(entry?.scent ?? 0).toLocaleString()}
-                    </ComboboxItemScentLabel>
-                    <ComboboxItemScent ratio={entry?.ratio ?? 0} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="py-2 text-center text-muted-foreground">
-            {emptyMessage}
-          </p>
-        )}
-        <div className="flex justify-between border-t p-1">
-          <Button variant="ghost" onClick={() => setDraft(new Set())}>
-            Clear
-          </Button>
-          <Button onClick={apply}>Apply</Button>
-        </div>
-      </PopoverContent>
-    </Popover>
+                      <ComboboxItemScent ratio={entry?.ratio ?? 0} />
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="py-2 text-center text-muted-foreground">
+              {noResultsMessage}
+            </p>
+          )}
+          <div className="flex justify-between border-t p-1">
+            <Button variant="ghost" onClick={() => setDraft(new Set())}>
+              Clear
+            </Button>
+            <Button onClick={apply}>Apply</Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+    </ScentedField>
   );
 }
 

@@ -188,3 +188,48 @@ Excel worked best for rich interaction.
   scent color (see above).
 - No hover preview is wired up yet. The component keeps the two actions
   separate so that one can be added without changing what Apply means.
+
+## The scented widgets are filters
+
+**Date:** 2026-12-31
+
+Applies to `ScentedSelect`, `ScentedCombobox` and `ScentedMultiSelect`.
+
+### The value says what it means
+
+```ts
+type Selection<Value> =
+  | { type: "all" }
+  | { type: "only"; values: readonly Value[] };
+```
+
+Choosing nothing usually means "All" in a filter, but sometimes has to mean
+nothing. Changing only the wording, with the value staying `null` or `[]`, would
+require the caller to know how each widget was configured. With `Selection`,
+an empty list always means nothing matches, and `matchesSelection` is the one
+filtering path. `emptyMeansAll` (default `true`) only decides what a widget
+produces when nothing is chosen.
+
+The cost: the single-selection widgets report a one-item list, not a bare value.
+An object was chosen over an `"all"` string so it can't collide with an option.
+
+### Presentation
+
+- **Inline label and "All"** by default (`Profession: All`). "Select…" suggests
+  something is required, and a placeholder disappears once a value is chosen.
+  `labelPosition` can put the label `above` or to the `left` instead.
+- **Counts shown by default** (`showCounts`), in a right-aligned column.
+- **Selection marks on the left**, so they don't compete with the counts. The
+  bar starts under the label, not under the mark.
+- **Checkboxes in the multiselect, a check in the single-selection widgets.**
+  An empty box shows that several options can be picked; a check that only
+  appears once selected does not.
+- **Multiple selections read "First, +N"**, with "first" following the order of
+  `items`, so it doesn't change when counts do.
+- **One way to multi-select:** `ScentedSelect` no longer takes `multiple`.
+
+### Bars are linear
+
+The dropdowns used a square-root scale from the smallest count to the largest,
+which overstated small values and gave the smallest no bar. The default is now
+zero-based linear for every scented widget. `scale` still accepts a custom one.

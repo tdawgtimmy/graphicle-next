@@ -69,9 +69,8 @@ export function thresholdAuto(
  * never have to redundantly wire up their own accessor to customize
  * `.domain()`/`.thresholds()`.
  *
- * Defaults to `zeroBasedScale()` rather than the sqrt `defaultScentScale`
- * used for dropdown items — see that helper for why bars want zero-based
- * linear scaling.
+ * Defaults to `zeroBasedScale()` — see that helper for why bars want
+ * zero-based linear scaling.
  */
 export function useScentHistogram<Item>(
   items: readonly Item[],

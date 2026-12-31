@@ -1,23 +1,17 @@
 import { extent } from "d3-array";
-import { scaleLinear, scaleSqrt } from "d3-scale";
+import { scaleLinear } from "d3-scale";
 
 export type ScentScaleFactory = (
   domain: [number, number]
 ) => (value: number) => number;
 
-export const defaultScentScale: ScentScaleFactory = (domain) =>
-  scaleSqrt().domain(domain).range([0, 1]).clamp(true);
-
 /**
- * A zero-based linear scale — the right default for *bar* scent (histograms),
- * where `defaultScentScale` is not:
+ * A zero-based linear scale, the default for every scent bar:
  *
- * - Zero-based, because a sqrt scale over `[min, max]` renders the smallest
- *   bin at ratio 0 (invisible). A bar's length should be proportional to its
- *   count, so an empty bin — not the smallest one — is what reads as zero.
- * - Linear, because layered bars must read as "this much *of* that bar."
- *   Under sqrt, a bin that is half selected renders at ~71% of its shadow's
- *   height, overstating the selection.
+ * - Zero-based, because a bar's length should be proportional to its count, so
+ *   zero, not the smallest count, is what reads as empty.
+ * - Linear, so that lengths compare truthfully: half the count is half the bar,
+ *   both between items and between layers of a histogram.
  *
  * Pass `max` to pin the top of the domain to an external reference (the
  * shadow layer's peak count) so a second layer is normalized against the
@@ -49,7 +43,7 @@ function clampRatio(ratio: number) {
  */
 export function computeScentRatios(
   values: readonly number[],
-  scale: ScentScaleFactory = defaultScentScale
+  scale: ScentScaleFactory = zeroBasedScale()
 ): (value: number) => number {
   const [min, max] = extent(values);
   const domain: [number, number] =
