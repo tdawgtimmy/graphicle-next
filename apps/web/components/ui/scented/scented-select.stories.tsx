@@ -20,11 +20,12 @@ const produce: Produce[] = [
 ];
 
 /**
- * `ScentedSelect` is a single-choice filter that shows a count and a bar on each option, to help people compare choices before making one.
- * `getItemScent` supplies the count, and options are listed highest first unless `orderByScent` is `false`.
+ * `ScentedSelect` is a filter for choosing one option from a list.
+ * Each option shows a bar and count of items falling into that category as the "scent".
+ * The intent is to provide hints about proportions within the dataset and the impact of filtering by each selection.
  *
- * An "All" row clears the filter.
- * The value is `{ type: "all" }` or `{ type: "only", values }`, ready to filter your data with `matchesSelection`.
+ * To connect it to your data, follow [Filtering your data](?path=/docs/ui-scented-scentedmultiselect--docs#filtering-your-data) on the `ScentedMultiSelect` page, including its advice to count your data once.
+ * The value and the counts work the same way here, except that a choice applies as soon as it is picked.
  *
  * For several choices, use `ScentedMultiSelect`.
  */
@@ -54,7 +55,10 @@ export default meta;
 
 type Story = StoryObj<Meta<typeof ScentedSelect<Produce>>>;
 
-/** Open the list to compare the options by their counts and bars. */
+/**
+ * Open the list to compare the options, which are ordered from the highest count to the lowest.
+ * Pick "All" to clear the filter.
+ */
 export const Default: Story = {};
 
 /**

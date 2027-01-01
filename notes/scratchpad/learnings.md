@@ -311,3 +311,7 @@ documentation only needs to focus on what the scented versions add.
 
 **What it led to:** docs pages about counts, bars, ordering, the "All" row, the
 value, and label placement, with behavior checks moved to test stories.
+Later, on reading the result: an opening description should not read like a list
+of unrelated implementation details. Keeping the pages simple means referring to
+the implementation guidance on the `ScentedMultiSelect` page, such as "Filtering
+your data". This led to openings that say what each filter is for, with a link.
