@@ -38,28 +38,30 @@ const buttonVariants = cva(
         variant: "default",
         destructive: true,
         className:
-          "bg-destructive text-white hover:bg-destructive focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
+          "bg-destructive text-white hover:bg-destructive focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:hover:bg-destructive/60 dark:focus-visible:ring-destructive/40",
       },
       // Secondary/Outline/Ghost + Destructive stay visually identical to
       // their non-destructive form at rest; the red only appears on
       // hover/active/focus
+      // In dark the red is light, so fills are let down to 60% to carry white
+      // text.
       {
         variant: "secondary",
         destructive: true,
         className:
-          "hover:bg-destructive hover:text-white focus-visible:border-destructive/40 focus-visible:bg-destructive focus-visible:text-white focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
+          "hover:bg-destructive hover:text-white focus-visible:border-destructive/40 focus-visible:bg-destructive focus-visible:text-white focus-visible:ring-destructive/20 dark:hover:bg-destructive/60 dark:focus-visible:bg-destructive/60 dark:focus-visible:ring-destructive/40",
       },
       {
         variant: "outline",
         destructive: true,
         className:
-          "hover:border-[color-mix(in_oklch,var(--destructive),white_15%)] hover:bg-destructive hover:text-white focus-visible:border-[color-mix(in_oklch,var(--destructive),white_15%)] focus-visible:bg-destructive focus-visible:text-white focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
+          "hover:border-[color-mix(in_oklch,var(--destructive),white_15%)] hover:bg-destructive hover:text-white focus-visible:border-[color-mix(in_oklch,var(--destructive),white_15%)] focus-visible:bg-destructive focus-visible:text-white focus-visible:ring-destructive/20 dark:hover:bg-destructive/60 dark:focus-visible:bg-destructive/60 dark:focus-visible:ring-destructive/40",
       },
       {
         variant: "ghost",
         destructive: true,
         className:
-          "hover:bg-destructive hover:text-white focus-visible:border-destructive/40 focus-visible:bg-destructive focus-visible:text-white focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
+          "hover:bg-destructive hover:text-white focus-visible:border-destructive/40 focus-visible:bg-destructive focus-visible:text-white focus-visible:ring-destructive/20 dark:hover:bg-destructive/60 dark:focus-visible:bg-destructive/60 dark:focus-visible:ring-destructive/40",
       },
     ],
     defaultVariants: {
