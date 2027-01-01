@@ -240,3 +240,24 @@ functions: passing in item, index, and array.
 **What it led to:** a shared `ItemCallback` type used by `ScentedSelect`,
 `ScentedCombobox`, and `ScentedMultiSelect`, where `index` and `array` refer to
 the `items` prop.
+
+## 2027-01-01: Fix a repeated contrast failure at its source
+
+**Context:** the multiselect trigger failed contrast; after it was changed to
+match Select's, the same pair was still failing across the light theme.
+
+**Learning:** following the Select's pattern was correct, but the same violation
+all over the place should be addressed.
+
+**What it led to:** a slightly darker light-theme `--muted-foreground`.
+
+## 2027-01-01: Keep an accessibility audit out of a feature branch
+
+**Context:** accessibility fixes found during the scented multiselect work were
+spreading to other components.
+
+**Learning:** we are starting to mix a full accessibility audit with the scented
+multiselect work.
+
+**What it led to:** fixing the scented filters, opening a PR, and coming back to
+accessibility elsewhere afterward.
