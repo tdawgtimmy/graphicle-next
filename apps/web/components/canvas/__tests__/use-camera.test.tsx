@@ -1,6 +1,6 @@
 import * as React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   useCamera,
@@ -67,6 +67,11 @@ afterEach(async () => {
   // the next test's clicks, so let it expire.
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
+
+// d3-zoom ends a wheel gesture on a 150ms timer. If the file finishes first,
+// jsdom is gone when it fires, and the React update throws "window is not
+// defined", failing a run in which every test passed.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 200)));
 
 describe("useCamera wheel handling", () => {
   it("registers wheel as a non-passive listener so preventDefault works", () => {
