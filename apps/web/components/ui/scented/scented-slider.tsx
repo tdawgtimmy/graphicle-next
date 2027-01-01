@@ -54,6 +54,11 @@ interface ScentedSliderProps<Item> extends Omit<
   binOperator?: HistogramGeneratorNumber<Item, number>;
   scale?: ScentScaleFactory;
   className?: string;
+  /**
+   * Accessible name of each thumb, in order.
+   * Say what is being filtered, e.g. ["Minimum score", "Maximum score"].
+   */
+  thumbLabels?: readonly string[];
 }
 
 function ScentedSlider<Item>({
@@ -241,7 +246,8 @@ function ScentedSlider<Item>({
         max={max}
         orientation={orientation}
         value={value}
-        defaultValue={defaultValue}
+        // Without either, the slider starts with one thumb at the minimum.
+        defaultValue={defaultValue ?? (value === undefined ? min : undefined)}
         onValueChange={(next, eventDetails) => {
           setInternalValue(next);
           onValueChange?.(next, eventDetails);
