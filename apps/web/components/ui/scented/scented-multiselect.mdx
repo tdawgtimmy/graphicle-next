@@ -34,7 +34,7 @@ For a single choice, use `ScentedSelect` or `ScentedCombobox`.
 
 - **Changes take effect on Apply.**
   Applying on every option selection would trigger linked transitions, such as on the canvas, too rapidly.
-- **Closing any other way discards the draft**. whether by Escape, a click outside, or the trigger.
+- **Closing any other way discards the draft**, whether by Escape, a click outside, or the trigger.
 - **Pass every option in `items`**, including those that other filters have emptied.
   This provides consistency to users when crossfiltering is applied.
   See the example below.
@@ -114,7 +114,7 @@ Point at an option and press **Only** to clear all other options. Don't forget t
 ### Options emptied by other filters
 
 Pass every option into `items`, even when those may have been zeroed out by other filters.
-This is a cue that filtering has occurred elsewhere in the interface and hint at what it is being effected.
+This is a cue that filtering has occurred elsewhere in the interface and hints at what is being affected.
 It also helps users build a mental model of what will happen when those options are no longer filtered out.
 
 In this example, Banana and Carrot have a count of 0 and sit at the bottom of the list disabled.
