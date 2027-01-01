@@ -36,6 +36,8 @@ const measurements: Measurement[] = (() => {
   });
 })();
 
+const rangeLabels = ["Minimum score", "Maximum score"];
+
 /**
  * A slider with a distribution histogram behind it. The muted layer is the
  * entire dataset and does not change; the primary layer fills each bin in
@@ -50,6 +52,7 @@ const meta: Meta<typeof ScentedSlider<Measurement>> = {
     getValue: (item: Measurement) => item.score,
     min: 0,
     max: 100,
+    thumbLabels: ["Score"],
   },
   parameters: {
     layout: "centered",
@@ -71,6 +74,7 @@ type Story = StoryObj<typeof meta>;
 export const Range: Story = {
   args: {
     defaultValue: [38, 62],
+    thumbLabels: rangeLabels,
   },
 };
 
@@ -97,6 +101,7 @@ export const SingleThumbInverted: Story = {
 export const AlwaysShowAxis: Story = {
   args: {
     defaultValue: [38, 62],
+    thumbLabels: rangeLabels,
     alwaysShowAxis: true,
   },
 };
@@ -108,6 +113,7 @@ export const AlwaysShowAxis: Story = {
 export const ManyTicks: Story = {
   args: {
     defaultValue: [38, 62],
+    thumbLabels: rangeLabels,
     alwaysShowAxis: true,
     axis: { ticks: 11 },
   },
@@ -117,6 +123,7 @@ export const ManyTicks: Story = {
 export const FormattedTicks: Story = {
   args: {
     defaultValue: [38, 62],
+    thumbLabels: rangeLabels,
     alwaysShowAxis: true,
     axis: { ticks: 5, tickFormat: (v: number) => `${v}%` },
   },
@@ -126,6 +133,7 @@ export const FormattedTicks: Story = {
 export const ValuesOnHover: Story = {
   args: {
     defaultValue: [38, 62],
+    thumbLabels: rangeLabels,
     showValuesOnHover: true,
   },
 };
@@ -133,6 +141,7 @@ export const ValuesOnHover: Story = {
 export const Vertical: Story = {
   args: {
     defaultValue: [38, 62],
+    thumbLabels: rangeLabels,
     orientation: "vertical",
     alwaysShowAxis: true,
   },

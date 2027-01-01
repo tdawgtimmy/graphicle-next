@@ -32,6 +32,27 @@ export const IgnoresReselection: Story = {
   },
 };
 
+export const ClicksAcrossTheRow: Story = {
+  ...Success,
+  name: "Takes clicks across the whole row, except on delete",
+  play: async ({ canvas, canvasElement }) => {
+    const item = canvasElement.querySelector<HTMLElement>("[data-status]")!;
+    const select = canvas.getByRole("button", { name: /^filename/i });
+    const remove = canvas.getByRole("button", { name: /delete/i });
+    const topmostAt = (x: number, y: number) =>
+      canvasElement.ownerDocument.elementFromPoint(x, y);
+
+    const row = item.getBoundingClientRect();
+    await expect(select.contains(topmostAt(row.left + 4, row.top + 4))).toBe(
+      true
+    );
+    const { x, y, width, height } = remove.getBoundingClientRect();
+    await expect(
+      remove.contains(topmostAt(x + width / 2, y + height / 2))
+    ).toBe(true);
+  },
+};
+
 export const DeletesWithoutSelecting: Story = {
   ...Success,
   name: "Deletes without selecting the row",
@@ -47,8 +68,8 @@ export const DeletesWithoutSelecting: Story = {
 export const DeletesByKeyboard: Story = {
   ...KeyboardAccessibility,
   name: "Reaches delete with a second Tab",
-  play: async ({ args, canvas, canvasElement }) => {
-    const item = canvasElement.querySelector<HTMLElement>("[data-status]")!;
+  play: async ({ args, canvas }) => {
+    const item = canvas.getByRole("button", { name: /^filename/i });
     const button = canvas.getByRole("button", { name: /delete/i });
 
     await userEvent.tab();

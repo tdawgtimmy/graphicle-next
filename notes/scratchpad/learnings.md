@@ -285,3 +285,17 @@ brush; I am the artist.
 
 **What it led to:** agent instructions to review recent sessions for what the
 human did and what the AI did before writing a pull request's disclosure.
+
+## 2027-01-01: Keep Tab in the file list and add Up and Down
+
+**Context:** deciding how to reach a file's Delete and Cancel buttons in
+`FileDetailPanel`, after comparing the ARIA grid pattern, React Aria GridList,
+and Adrian Roselli's case against ARIA grids. The first leaning was arrows only
+within the list, in line with the Combobox, Select, and MultiSelect components.
+
+**Learning:** having only Tab, as currently implemented, is nice because it is
+clear when focus moves to just the Cancel button within a loading item. There is
+just a handful of files, so keep Tab and add Up and Down.
+
+**What it led to:** an unchanged Tab order, with Up and Down also moving from
+file to file, and no grid roles.

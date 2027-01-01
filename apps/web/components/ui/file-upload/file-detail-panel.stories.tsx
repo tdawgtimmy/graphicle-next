@@ -18,7 +18,7 @@ import type { UploadFile } from "@/components/ui/file-upload/types";
  * needs no component changes.
  */
 const FROZEN_LIST_CLASS =
-  "[&_[data-slot=file-detail-panel]>div:first-child]:pointer-events-none";
+  "[&_[data-slot=file-detail-panel]>ul]:pointer-events-none";
 
 const attributeRows: AttributeRow[] = [
   { id: "1", attribute: "customer_id", label: "Customer Id", sample: "8841" },
