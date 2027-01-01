@@ -55,10 +55,13 @@ function ComboboxInput({
   disabled = false,
   showTrigger = true,
   showClear = false,
+  triggerLabel = "Show options",
   ...props
 }: ComboboxPrimitive.Input.Props & {
   showTrigger?: boolean;
   showClear?: boolean;
+  /** Accessible name of the trigger, which shows only an icon. */
+  triggerLabel?: string;
 }) {
   return (
     <InputGroup className={cn("w-auto", className)}>
@@ -75,6 +78,7 @@ function ComboboxInput({
             data-slot="input-group-button"
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}
+            aria-label={triggerLabel}
             // Not a tab stop: the arrow keys already open the list from the
             // input.
             tabIndex={-1}

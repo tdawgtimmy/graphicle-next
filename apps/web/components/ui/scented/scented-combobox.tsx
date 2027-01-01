@@ -118,6 +118,7 @@ function ScentedCombobox<Value>({
             id={id}
             disabled={disabled}
             placeholder={emptyText(selection)}
+            triggerLabel={`Show ${label} options`}
             className={cn(
               "w-56 [&_input]:placeholder:text-foreground",
               className
