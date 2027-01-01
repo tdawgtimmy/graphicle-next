@@ -217,3 +217,26 @@ MultiSelect.
 
 **What it led to:** replacing the demo with a code example of holding the
 selection and filtering with it, and a rule in the story guidance.
+
+## 2027-01-01: Watch for repeated passes over the same items
+
+**Context:** reviewing `useScentedItems`, which walks the item list several times
+to score, scale, and order it.
+
+**Learning:** processing the items over and over again is one of the most common
+ways to introduce inefficiency. Check whether each pass is necessary.
+
+**What it led to:** a review of the hook's passes, which found the larger cost in
+the caller. The multiselect docs example now counts its data once, and the page
+calls this out as a gotcha.
+
+## 2027-01-01: Item callbacks follow the array iteration signature
+
+**Context:** typing `getItemScent` and `getItemLabel` on the scented filters.
+
+**Learning:** they should carry the same signature as the array iteration
+functions: passing in item, index, and array.
+
+**What it led to:** a shared `ItemCallback` type used by `ScentedSelect`,
+`ScentedCombobox`, and `ScentedMultiSelect`, where `index` and `array` refer to
+the `items` prop.
