@@ -49,6 +49,19 @@ nx run @graphicle/api:recompute-metrics
   This overrides any tool's default.
 - Do not rewrite commits that are pushed, shared, tagged, or released without explicit authorization.
 
+## Branches
+
+Choose by what a mistake could break.
+
+| Change                                                  | Where                                          |
+| ------------------------------------------------------- | ---------------------------------------------- |
+| Agent instructions, notes, documentation, and typos     | `main`                                         |
+| Small configuration fixes, such as an ESLint ignore     | `main`, after lint, type check, and tests pass |
+| Features, dependency upgrades, build, test, and deploys | A branch and a pull request                    |
+
+After changing tooling or instructions on `main`, merge `main` into open feature branches.
+Pushing `main` still needs a request, and may deploy (`render.yaml`).
+
 ## AI disclosure in pull requests
 
 AI use is disclosed in PR descriptions and in the README's "AI-assisted development" section, not in commits.
