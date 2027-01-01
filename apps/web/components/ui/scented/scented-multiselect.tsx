@@ -23,7 +23,10 @@ import {
   type ScentedFilterProps,
 } from "@/components/ui/scented/scented-field";
 import { selectedValues } from "@/components/ui/scented/selection";
-import { useScentedItems } from "@/components/ui/scented/use-scented-items";
+import {
+  bindItemLabel,
+  useScentedItems,
+} from "@/components/ui/scented/use-scented-items";
 import { useSelection } from "@/components/ui/scented/use-selection";
 
 interface ScentedMultiSelectProps<Value> extends ScentedFilterProps<Value> {
@@ -151,6 +154,7 @@ function ScentedMultiSelect<Value>({
     scale,
     orderByScent
   );
+  const labelOf = bindItemLabel(getItemLabel, items, scentByItem);
 
   const isEmptied = (item: Value) => scentByItem.get(item)?.scent === 0;
   // A stable sort, so each group keeps the order it had.
@@ -160,7 +164,7 @@ function ScentedMultiSelect<Value>({
 
   const query = searchable ? search.trim().toLowerCase() : "";
   const visibleItems = listedItems.filter((item) =>
-    getItemLabel(item).toLowerCase().includes(query)
+    labelOf(item).toLowerCase().includes(query)
   );
 
   // Seeding on open is what discards an abandoned draft: no close path needs
@@ -271,7 +275,7 @@ function ScentedMultiSelect<Value>({
             <span id={valueId} className="flex min-w-0">
               <span className="truncate">
                 {summary.length > 0
-                  ? getItemLabel(summary[0])
+                  ? labelOf(summary[0])
                   : emptyText(selection)}
               </span>
               {summary.length > 1 && (
@@ -355,7 +359,7 @@ function ScentedMultiSelect<Value>({
                   return (
                     <li
                       key={index}
-                      data-row={getItemLabel(item)}
+                      data-row={labelOf(item)}
                       className="group/option relative"
                     >
                       <label
@@ -378,7 +382,7 @@ function ScentedMultiSelect<Value>({
                           className={checkboxClassName}
                         />
                         <span className="min-w-0 flex-1 truncate">
-                          {getItemLabel(item)}
+                          {labelOf(item)}
                         </span>
                         {showCounts && (
                           <ComboboxItemScentLabel
@@ -403,7 +407,7 @@ function ScentedMultiSelect<Value>({
                           size="xs"
                           data-only
                           tabIndex={-1}
-                          aria-label={`Only ${getItemLabel(item)}`}
+                          aria-label={`Only ${labelOf(item)}`}
                           className="pointer-events-none absolute top-1/2 right-1 h-5 -translate-y-1/2 bg-accent bg-clip-border px-1 opacity-0 group-hover/option:pointer-events-auto group-hover/option:opacity-100 group-has-focus-visible/option:pointer-events-auto group-has-focus-visible/option:opacity-100 focus-visible:border-transparent focus-visible:underline focus-visible:ring-0"
                           onClick={() => setDraft(new Set([item]))}
                         >

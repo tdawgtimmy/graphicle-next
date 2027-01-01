@@ -24,7 +24,10 @@ import {
   type ScentedFilterProps,
 } from "@/components/ui/scented/scented-field";
 import { selectedValues } from "@/components/ui/scented/selection";
-import { useScentedItems } from "@/components/ui/scented/use-scented-items";
+import {
+  bindItemLabel,
+  useScentedItems,
+} from "@/components/ui/scented/use-scented-items";
 import { useSelection } from "@/components/ui/scented/use-selection";
 
 /** Single selection. For multiple selection, use `ScentedMultiSelect`. */
@@ -81,6 +84,7 @@ function ScentedCombobox<Value>({
     scale,
     orderByScent
   );
+  const labelOf = bindItemLabel(getItemLabel, items, scentByItem);
   const options = React.useMemo<(Value | Reset)[]>(
     () => [RESET, ...orderedItems],
     [orderedItems]
@@ -100,7 +104,7 @@ function ScentedCombobox<Value>({
         value={selection.type === "all" ? RESET : (selected ?? null)}
         // An empty label keeps the input blank, so the placeholder shows, and
         // drops the reset row from search results.
-        itemToStringLabel={(item) => (item === RESET ? "" : getItemLabel(item))}
+        itemToStringLabel={(item) => (item === RESET ? "" : labelOf(item))}
         onValueChange={(next) =>
           commit(
             next === RESET || next === null
@@ -142,7 +146,7 @@ function ScentedCombobox<Value>({
               const entry = scentByItem.get(item);
               return (
                 <ComboboxItem key={index} value={item}>
-                  <span className="flex-1 truncate">{getItemLabel(item)}</span>
+                  <span className="flex-1 truncate">{labelOf(item)}</span>
                   {showCounts && (
                     <ComboboxItemScentLabel className="tabular-nums">
                       {(entry?.scent ?? 0).toLocaleString()}

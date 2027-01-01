@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import type { Selection } from "@/components/ui/scented/selection";
 import type { ScentScaleFactory } from "@/components/ui/scented/scent-scale";
+import type { ItemCallback } from "@/components/ui/scented/use-scented-items";
 
 type LabelPosition = "inline" | "above" | "left";
 
@@ -17,13 +18,18 @@ interface ScentedFilterProps<Value> {
   labelPosition?: LabelPosition;
   /** Every option, including any that other filters have emptied. */
   items: readonly Value[];
-  /** The count shown for an option, which also sets the length of its bar. */
-  getItemScent: (item: Value) => number;
+  /**
+   * The count shown for an option, which also sets the length of its bar.
+   * Called like an array's `map` callback, over `items`.
+   */
+  getItemScent: ItemCallback<Value, number>;
   /**
    * The text for an option.
+   * `index` is the option's position in `items`, however the options are listed.
+   * It is -1 for a selected value that is not in `items`.
    * @default String(item)
    */
-  getItemLabel?: (item: Value) => string;
+  getItemLabel?: ItemCallback<Value, string>;
   /** Maps scents to bar lengths. Defaults to zero-based linear. */
   scale?: ScentScaleFactory;
   /** Whether to order items by scent, highest first. @default true */

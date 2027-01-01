@@ -21,7 +21,10 @@ import {
   type ScentedFilterProps,
 } from "@/components/ui/scented/scented-field";
 import { selectedValues } from "@/components/ui/scented/selection";
-import { useScentedItems } from "@/components/ui/scented/use-scented-items";
+import {
+  bindItemLabel,
+  useScentedItems,
+} from "@/components/ui/scented/use-scented-items";
 import { useSelection } from "@/components/ui/scented/use-selection";
 
 /** Single selection. For multiple selection, use `ScentedMultiSelect`. */
@@ -69,6 +72,7 @@ function ScentedSelect<Value>({
     scale,
     orderByScent
   );
+  const labelOf = bindItemLabel(getItemLabel, items, scentByItem);
 
   return (
     <ScentedField
@@ -102,7 +106,7 @@ function ScentedSelect<Value>({
             <span className="truncate">
               {selected === undefined
                 ? emptyText(selection)
-                : getItemLabel(selected)}
+                : labelOf(selected)}
             </span>
           </span>
         </SelectTrigger>
@@ -114,7 +118,7 @@ function ScentedSelect<Value>({
               const entry = scentByItem.get(item);
               return (
                 <SelectItem key={index} value={item}>
-                  <span className="flex-1 truncate">{getItemLabel(item)}</span>
+                  <span className="flex-1 truncate">{labelOf(item)}</span>
                   {showCounts && (
                     <SelectItemScentLabel className="tabular-nums">
                       {(entry?.scent ?? 0).toLocaleString()}
