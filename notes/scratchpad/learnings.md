@@ -285,3 +285,13 @@ brush; I am the artist.
 
 **What it led to:** agent instructions to review recent sessions for what the
 human did and what the AI did before writing a pull request's disclosure.
+
+## 2027-01-01: Document what a variant adds
+
+**Context:** rewriting the stories for `ScentedSelect` and `ScentedCombobox`.
+
+**Learning:** select and combobox are well-known UI components, so the
+documentation only needs to focus on what the scented versions add.
+
+**What it led to:** docs pages about counts, bars, ordering, the "All" row, the
+value, and label placement, with behavior checks moved to test stories.
