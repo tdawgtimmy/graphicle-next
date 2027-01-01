@@ -129,7 +129,6 @@ function FileSelectionItem({
         {...(isButton && {
           type: "button" as const,
           "data-file-select": true,
-          "aria-pressed": isSelected,
           "aria-current": isSelected ? ("true" as const) : undefined,
         })}
         className={cn(
