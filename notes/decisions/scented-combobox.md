@@ -317,6 +317,10 @@ list is. Focus starts in the search box, as in the Combobox, or on "All" without
 one, as in the Select. Typing on a row moves to the search box; without one it
 jumps by first letter. Disabled options are skipped.
 
+"All" sits inside the scrolling area, pinned to its top. With it outside, the
+area held nothing Tab could reach whenever "All" was the tab stop
+(axe `scrollable-region-focusable`).
+
 This replaces tabbing from each option to its button, which followed
 `FileSelectionItem` but made every row two tab stops.
 

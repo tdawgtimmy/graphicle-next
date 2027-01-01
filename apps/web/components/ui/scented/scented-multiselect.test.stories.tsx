@@ -371,6 +371,39 @@ export const ListIsOneTabStop: Story = {
   },
 };
 
+export const ScrollsInAShortSpace: Story = {
+  name: "Keeps the focused row in view in a short space",
+  play: async ({ canvasElement }) => {
+    const { body, open, option, all, search, focused } = setup(canvasElement);
+    await open();
+    await focused(search);
+    // Stands in for a short window, which limits the popover's height.
+    body.getByRole("dialog").style.setProperty("--available-height", "14rem");
+
+    let scroller: HTMLElement = option(/banana/i);
+    while (getComputedStyle(scroller).overflowY !== "auto") {
+      scroller = scroller.parentElement!;
+    }
+    // The popover animates to its new height.
+    await waitFor(() =>
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight)
+    );
+    // Without this, Tab can't reach the scrolling region.
+    await expect(scroller.querySelector('[tabindex="0"]')).not.toBeNull();
+
+    // Up from the last row, no row may hide behind the pinned "All" row.
+    await userEvent.keyboard("{ArrowDown}{End}");
+    const doc = canvasElement.ownerDocument;
+    while (doc.activeElement !== all()) {
+      const row = doc.activeElement!;
+      const { x, y, width, height } = row.getBoundingClientRect();
+      const topmost = doc.elementFromPoint(x + width / 2, y + height / 2);
+      await expect(row.contains(topmost)).toBe(true);
+      await userEvent.keyboard("{ArrowUp}");
+    }
+  },
+};
+
 export const SearchesOnTyping: Story = {
   name: "Moves typing on a row to the search box",
   play: async ({ canvasElement }) => {

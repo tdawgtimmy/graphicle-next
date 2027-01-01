@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronsUpDownIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import {
   ScentedField,
   type ScentedFilterProps,
 } from "@/components/ui/scented/scented-field";
+import { selectTriggerClassName } from "@/components/ui/select";
 import { selectedValues } from "@/components/ui/scented/selection";
 import {
   bindItemLabel,
@@ -259,12 +260,10 @@ function ScentedMultiSelect<Value>({
           }}
           aria-labelledby={`${labelId} ${valueId}`}
           disabled={disabled}
-          render={
-            <Button
-              variant="outline"
-              className={cn("w-56 justify-between", className)}
-            />
-          }
+          // Styled as the Select's trigger, which stays the same while open, so
+          // the muted label keeps its contrast.
+          data-size="default"
+          className={cn(selectTriggerClassName, "w-56", className)}
         >
           <span className="flex min-w-0 flex-1 gap-1">
             {labelPosition === "inline" && (
@@ -283,7 +282,7 @@ function ScentedMultiSelect<Value>({
               )}
             </span>
           </span>
-          <ChevronsUpDownIcon className="text-muted-foreground" />
+          <ChevronDownIcon className="text-muted-foreground" />
         </PopoverTrigger>
         <PopoverContent
           aria-label={label}
@@ -322,8 +321,11 @@ function ScentedMultiSelect<Value>({
               />
             </div>
           )}
+          {/* "All" scrolls with the options, pinned to the top, so that the
+            scrolling region always holds the list's tab stop. The padding keeps
+            a focused row from stopping underneath it. */}
           <div
-            className="flex min-h-0 flex-col"
+            className="max-h-73 min-h-0 scroll-pt-10 overflow-y-auto overscroll-contain"
             onKeyDown={(event) =>
               moveBetweenRows(
                 event,
@@ -333,8 +335,16 @@ function ScentedMultiSelect<Value>({
             }
           >
             {items.length > 0 && (
-              <div data-row="All" className="border-b p-1">
-                <label className={cn(rowClassName, "hover:bg-accent")}>
+              <div
+                data-row="All"
+                className="sticky top-0 z-10 border-b bg-popover p-1"
+              >
+                <label
+                  className={cn(
+                    rowClassName,
+                    "hover:bg-accent hover:text-accent-foreground"
+                  )}
+                >
                   <Checkbox
                     checked={allTicked}
                     indeterminate={!allTicked && draft.size > 0}
@@ -351,7 +361,7 @@ function ScentedMultiSelect<Value>({
               </div>
             )}
             {visibleItems.length > 0 ? (
-              <ul className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1">
+              <ul className="p-1">
                 {visibleItems.map((item, index) => {
                   const entry = scentByItem.get(item);
                   const checked = draft.has(item);
