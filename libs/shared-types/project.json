@@ -11,7 +11,7 @@
       "inputs": ["{workspaceRoot}/apps/api/openapi.json"],
       "outputs": ["{projectRoot}/src/api.d.ts"],
       "options": {
-        "command": "npx openapi-typescript apps/api/openapi.json -o libs/shared-types/src/api.d.ts"
+        "command": "npx openapi-typescript apps/api/openapi.json -o libs/shared-types/src/api.d.ts && npx prettier --write libs/shared-types/src/api.d.ts"
       }
     },
     "check-current": {
