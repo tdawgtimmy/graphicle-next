@@ -58,24 +58,19 @@ function FileDetailPanel({
       {...props}
     >
       <div className="col-span-4 flex h-full flex-col items-start">
-        {files.map((file) => {
-          const selectable = Boolean(onSelectFile) && file.status !== "loading";
-          return (
-            <FileSelectionItem
-              key={file.id}
-              filename={file.filename}
-              status={file.status}
-              fileType={file.fileType}
-              rowCount={file.status === "success" ? file.rowCount : undefined}
-              selected={file.id === selectedFileId}
-              role={selectable ? "button" : undefined}
-              aria-pressed={selectable ? file.id === selectedFileId : undefined}
-              onSelect={onSelectFile ? () => onSelectFile(file.id) : undefined}
-              onCancel={onCancelFile ? () => onCancelFile(file.id) : undefined}
-              onDelete={onDeleteFile ? () => onDeleteFile(file.id) : undefined}
-            />
-          );
-        })}
+        {files.map((file) => (
+          <FileSelectionItem
+            key={file.id}
+            filename={file.filename}
+            status={file.status}
+            fileType={file.fileType}
+            rowCount={file.status === "success" ? file.rowCount : undefined}
+            selected={file.id === selectedFileId}
+            onSelect={onSelectFile ? () => onSelectFile(file.id) : undefined}
+            onCancel={onCancelFile ? () => onCancelFile(file.id) : undefined}
+            onDelete={onDeleteFile ? () => onDeleteFile(file.id) : undefined}
+          />
+        ))}
       </div>
 
       {selectedFile ? (
