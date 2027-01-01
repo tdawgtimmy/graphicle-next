@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { FileDetailPanel } from "@/components/ui/file-upload/file-detail-panel";
 import fileDetailPanelMeta, {
   PrimaryExample,
+  NoLoadedFile,
   ValidFile,
   ParseErrorWithExpandableDetails,
 } from "./file-detail-panel.stories";
@@ -79,5 +80,42 @@ export const ExpandsErrorDetails: Story = {
     expect(
       canvas.getByText((text) => text.includes("customer_id"))
     ).toBeVisible();
+  },
+};
+
+export const MovesBetweenFilesByKeyboard: Story = {
+  ...PrimaryExample,
+  name: "Moves between files with Up and Down",
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Files" }));
+    const files = list.getAllByRole("listitem");
+    const stop = (index: number) =>
+      within(files[index]).getByRole("button", { name: /^\w+\.csv/ });
+
+    stop(0).focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(stop(0)).toHaveFocus();
+
+    await userEvent.keyboard("{ArrowDown}");
+    expect(stop(1)).toHaveFocus();
+
+    // Tab still reaches Delete, and Down leaves it for the next file.
+    await userEvent.tab();
+    expect(
+      within(files[1]).getByRole("button", { name: /^Delete/ })
+    ).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(stop(0)).toHaveFocus();
+  },
+};
+
+export const MovesBetweenLoadingFiles: Story = {
+  ...NoLoadedFile,
+  name: "Moves between the Cancel buttons of loading files",
+  play: async ({ canvas }) => {
+    const [first, second] = canvas.getAllByRole("button", { name: /^Cancel/ });
+    first.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(second).toHaveFocus();
   },
 };

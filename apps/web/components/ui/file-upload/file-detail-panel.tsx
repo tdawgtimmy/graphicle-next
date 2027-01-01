@@ -34,6 +34,30 @@ type FileDetailPanelProps = Omit<React.ComponentProps<"div">, "children"> & {
   children?: React.ReactNode;
 };
 
+/**
+ * Moves between files with Up and Down, on top of the Tab order.
+ * Focus lands on a file's first stop: the file itself, or Cancel while it loads.
+ */
+function moveBetweenFiles(event: React.KeyboardEvent<HTMLUListElement>) {
+  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+  const rows = Array.from(event.currentTarget.children);
+  const from = rows.findIndex((row) => row.contains(event.target as Node));
+  if (from === -1) return;
+  // Keeps the page from scrolling, also at either end of the list.
+  event.preventDefault();
+  for (let to = from + step; rows[to]; to += step) {
+    const stop = rows[to].querySelector<HTMLElement>('[tabindex="0"], button');
+    if (stop) return stop.focus();
+  }
+}
+
+/**
+ * A list of uploaded files beside the detail of the selected one.
+ *
+ * Keyboard: Tab goes through each file and its Delete button, and to Cancel for a file that is loading.
+ * Up and Down also move from file to file.
+ */
 function FileDetailPanel({
   className,
   files,
@@ -57,21 +81,28 @@ function FileDetailPanel({
       )}
       {...props}
     >
-      <div className="col-span-4 flex h-full flex-col items-start">
+      <ul
+        aria-label="Files"
+        // Safari drops the semantics of a list that has no markers.
+        role="list"
+        className="col-span-4 flex h-full flex-col items-start"
+        onKeyDown={moveBetweenFiles}
+      >
         {files.map((file) => (
-          <FileSelectionItem
-            key={file.id}
-            filename={file.filename}
-            status={file.status}
-            fileType={file.fileType}
-            rowCount={file.status === "success" ? file.rowCount : undefined}
-            selected={file.id === selectedFileId}
-            onSelect={onSelectFile ? () => onSelectFile(file.id) : undefined}
-            onCancel={onCancelFile ? () => onCancelFile(file.id) : undefined}
-            onDelete={onDeleteFile ? () => onDeleteFile(file.id) : undefined}
-          />
+          <li key={file.id} className="w-full">
+            <FileSelectionItem
+              filename={file.filename}
+              status={file.status}
+              fileType={file.fileType}
+              rowCount={file.status === "success" ? file.rowCount : undefined}
+              selected={file.id === selectedFileId}
+              onSelect={onSelectFile ? () => onSelectFile(file.id) : undefined}
+              onCancel={onCancelFile ? () => onCancelFile(file.id) : undefined}
+              onDelete={onDeleteFile ? () => onDeleteFile(file.id) : undefined}
+            />
+          </li>
         ))}
-      </div>
+      </ul>
 
       {selectedFile ? (
         <div className="col-span-8 flex h-full min-w-0 flex-col items-start gap-2.5">
