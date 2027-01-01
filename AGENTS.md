@@ -53,11 +53,11 @@ nx run @graphicle/api:recompute-metrics
 
 Choose by what a mistake could break.
 
-| Change                                                  | Where                                          |
-| ------------------------------------------------------- | ---------------------------------------------- |
-| Agent instructions, notes, documentation, and typos     | `main`                                         |
-| Small configuration fixes, such as an ESLint ignore     | `main`, after lint, type check, and tests pass |
-| Features, dependency upgrades, build, test, and deploys | A branch and a pull request                    |
+| Change                                                            | Where                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------- |
+| Agent instructions, notes, documentation, and typos               | `main`                                         |
+| Small configuration fixes, such as an ESLint ignore               | `main`, after lint, type check, and tests pass |
+| Features, dependency upgrades, build or test setup, deploy config | A branch and a pull request                    |
 
 After changing tooling or instructions on `main`, merge `main` into open feature branches.
 Pushing `main` still needs a request, and may deploy (`render.yaml`).
