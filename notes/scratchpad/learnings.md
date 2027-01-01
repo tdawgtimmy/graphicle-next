@@ -272,3 +272,16 @@ the typing area and there is a slight hover over the chevron. The Select and
 multiselect triggers need a noticeable hover.
 
 **What it led to:** a light theme hover background on the Select-style triggers.
+
+## 2027-01-01: The record should show who made the decisions
+
+**Context:** rewording the AI assistance section of the scented multiselect pull
+request.
+
+**Learning:** there needs to be a record of me as the decision maker. I
+originated most, if not all, of the changes, whether to interactions, designs,
+accessibility, or anything else, and that needs to be reflected. AI is the
+brush; I am the artist.
+
+**What it led to:** agent instructions to review recent sessions for what the
+human did and what the AI did before writing a pull request's disclosure.

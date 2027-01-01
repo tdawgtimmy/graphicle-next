@@ -55,14 +55,22 @@ AI use is disclosed in PR descriptions and in the README's "AI-assisted developm
 
 Add a disclosure when AI made a substantive contribution to implementation, refactoring, tests, or documentation.
 Leave it out for incidental help such as autocomplete, lookups, explaining code, or small wording fixes.
-State only what actually happened, including what was and was not reviewed or validated:
+State only what actually happened, including what was and was not reviewed or validated.
+
+The disclosure is a record of the developer as the decision maker: "AI is the brush; I am the artist."
+Before writing it, review the recent chats and sessions behind the branch for what the human did and what the AI did.
+
+- Credit the developer with what they originated, such as interaction, design, and accessibility changes, conventions, and corrections to the code.
+- Describe the AI's part as the work it carried out.
+  An AI that wrote up a developer's decision or convention did not originate it.
+- Ask the developer about anything the record does not show, such as what they reviewed.
 
 ```markdown
 ## AI assistance
 
 - **Tools:** <e.g. Claude Code (model)>
 - **AI contribution:** <what it drafted or changed>
-- **Human role:** <decisions made, what was reviewed, how it was validated>
+- **Human role:** <what they originated and decided, what they corrected and why, what they reviewed, how it was validated>
 ```
 
 # Portfolio learnings log
