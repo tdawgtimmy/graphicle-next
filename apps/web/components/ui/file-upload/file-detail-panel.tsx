@@ -127,7 +127,7 @@ function FileDetailPanel({
         aria-label="Files"
         // Safari drops the semantics of a list that has no markers.
         role="list"
-        className="col-span-4 flex h-full flex-col items-start"
+        className="col-span-4 flex h-full flex-col items-start gap-1"
         onKeyDown={moveBetweenFiles}
       >
         {files.map((file) => (

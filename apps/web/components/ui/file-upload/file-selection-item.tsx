@@ -90,14 +90,16 @@ function FileSelectionItem({
       className={cn(
         "group/file-item relative gap-4 rounded-lg border-transparent px-4 py-2 transition-colors outline-none",
         isInteractive &&
-          "hover:bg-secondary focus-visible:border-transparent focus-visible:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/30 has-[[data-file-select]:focus-visible]:bg-secondary has-[[data-file-select]:focus-visible]:ring-2 has-[[data-file-select]:focus-visible]:ring-ring/30",
+          "hover:bg-input/50 focus-visible:border-transparent focus-visible:bg-input/50 focus-visible:ring-2 focus-visible:ring-ring/30 has-[[data-file-select]:focus-visible]:bg-input/50 has-[[data-file-select]:focus-visible]:ring-2 has-[[data-file-select]:focus-visible]:ring-ring/30 dark:hover:bg-input/50 dark:focus-visible:bg-input/50 dark:has-[[data-file-select]:focus-visible]:bg-input/50",
         hasSelectHandler &&
           (!isInteractive
             ? "cursor-not-allowed"
             : isSelected
               ? "cursor-default"
               : "cursor-pointer"),
-        isSelected && "rounded-l-none bg-secondary",
+        // The Select trigger's two shades: light at rest, darker on hover and
+        // focus.
+        isSelected && "rounded-l-none bg-input/20 dark:bg-input/30",
         className
       )}
       {...props}
@@ -105,7 +107,7 @@ function FileSelectionItem({
       {isSelected && (
         <span
           aria-hidden="true"
-          className="absolute inset-y-0 left-0 w-1 bg-border"
+          className="absolute inset-y-0 left-0 w-1 bg-primary"
         />
       )}
 
