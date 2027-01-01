@@ -285,6 +285,8 @@ brush; I am the artist.
 
 **What it led to:** agent instructions to review recent sessions for what the
 human did and what the AI did before writing a pull request's disclosure.
+Later, on the next pull request: the human contribution does not need to be
+every little thing, which led to a two or three sentence limit.
 
 ## 2027-01-01: Keep Tab in the file list and add Up and Down
 
