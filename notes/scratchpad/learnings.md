@@ -261,3 +261,14 @@ multiselect work.
 
 **What it led to:** fixing the scented filters, opening a PR, and coming back to
 accessibility elsewhere afterward.
+
+## 2027-01-01: A clickable control should visibly respond to hover
+
+**Context:** the Select and multiselect triggers had no noticeable hover in the
+light theme.
+
+**Learning:** the Combobox is okay without more, because the cursor changes over
+the typing area and there is a slight hover over the chevron. The Select and
+multiselect triggers need a noticeable hover.
+
+**What it led to:** a light theme hover background on the Select-style triggers.
