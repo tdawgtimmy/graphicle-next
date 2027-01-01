@@ -77,6 +77,7 @@ Before writing it, review the recent chats and sessions behind the branch for wh
 - Describe the AI's part as the work it carried out.
   An AI that wrote up a developer's decision or convention did not originate it.
 - Ask the developer about anything the record does not show, such as what they reviewed.
+- Summarize the developer's role in two or three sentences, by kind of contribution, not item by item.
 
 ```markdown
 ## AI assistance

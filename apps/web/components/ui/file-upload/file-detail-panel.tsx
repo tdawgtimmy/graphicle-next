@@ -34,6 +34,46 @@ type FileDetailPanelProps = Omit<React.ComponentProps<"div">, "children"> & {
   children?: React.ReactNode;
 };
 
+/**
+ * Focuses the first stop of the file at `from`, or of the nearest one after it in the direction of `step`.
+ * That is the file itself, or Cancel while it loads.
+ */
+function focusFile(list: HTMLUListElement, from: number, step: 1 | -1) {
+  for (let index = from; list.children[index]; index += step) {
+    const stop = list.children[index].querySelector<HTMLElement>(
+      '[tabindex="0"], button'
+    );
+    if (stop) {
+      stop.focus();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Moves between files with Up and Down, on top of the Tab order. */
+function moveBetweenFiles(event: React.KeyboardEvent<HTMLUListElement>) {
+  const step = ({ ArrowUp: -1, ArrowDown: 1 } as const)[
+    event.key as "ArrowUp" | "ArrowDown"
+  ];
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+  const list = event.currentTarget;
+  const from = Array.from(list.children).findIndex((row) =>
+    row.contains(event.target as Node)
+  );
+  if (from === -1) return;
+  // Keeps the page from scrolling, also at either end of the list.
+  event.preventDefault();
+  focusFile(list, from + step, step);
+}
+
+/**
+ * A list of uploaded files beside the detail of the selected one.
+ *
+ * Keyboard: Tab goes through each file and its Delete button, and to Cancel for a file that is loading.
+ * Up and Down also move from file to file.
+ * When Delete or Cancel removes a file, focus moves to the next one, or to the previous one at the end.
+ */
 function FileDetailPanel({
   className,
   files,
@@ -48,6 +88,29 @@ function FileDetailPanel({
   const filesStillLoading =
     files.length > 0 && files.every((file) => file.status === "loading");
 
+  const listRef = React.useRef<HTMLUListElement>(null);
+  const removalRef = React.useRef<{ id: string; index: number }>(null);
+
+  function requestRemoval(id: string, remove: (id: string) => void) {
+    const index = files.findIndex((file) => file.id === id);
+    removalRef.current = { id, index };
+    remove(id);
+  }
+
+  // The removal may come later than the request, for instance after an API call.
+  React.useEffect(() => {
+    const removal = removalRef.current;
+    const list = listRef.current;
+    if (!removal || !list || files.some((file) => file.id === removal.id)) {
+      return;
+    }
+    removalRef.current = null;
+    // Leaves focus alone if it is still somewhere.
+    if (document.activeElement !== document.body) return;
+    const from = Math.min(removal.index, files.length - 1);
+    if (!focusFile(list, from, 1) && !focusFile(list, from, -1)) list.focus();
+  }, [files]);
+
   return (
     <div
       data-slot="file-detail-panel"
@@ -57,26 +120,39 @@ function FileDetailPanel({
       )}
       {...props}
     >
-      <div className="col-span-4 flex h-full flex-col items-start">
-        {files.map((file) => {
-          const selectable = Boolean(onSelectFile) && file.status !== "loading";
-          return (
+      <ul
+        ref={listRef}
+        // Holds focus once the last file is gone.
+        tabIndex={files.length === 0 ? -1 : undefined}
+        aria-label="Files"
+        // Safari drops the semantics of a list that has no markers.
+        role="list"
+        className="col-span-4 flex h-full flex-col items-start gap-1"
+        onKeyDown={moveBetweenFiles}
+      >
+        {files.map((file) => (
+          <li key={file.id} className="w-full">
             <FileSelectionItem
-              key={file.id}
               filename={file.filename}
               status={file.status}
               fileType={file.fileType}
               rowCount={file.status === "success" ? file.rowCount : undefined}
               selected={file.id === selectedFileId}
-              role={selectable ? "button" : undefined}
-              aria-pressed={selectable ? file.id === selectedFileId : undefined}
               onSelect={onSelectFile ? () => onSelectFile(file.id) : undefined}
-              onCancel={onCancelFile ? () => onCancelFile(file.id) : undefined}
-              onDelete={onDeleteFile ? () => onDeleteFile(file.id) : undefined}
+              onCancel={
+                onCancelFile
+                  ? () => requestRemoval(file.id, onCancelFile)
+                  : undefined
+              }
+              onDelete={
+                onDeleteFile
+                  ? () => requestRemoval(file.id, onDeleteFile)
+                  : undefined
+              }
             />
-          );
-        })}
-      </div>
+          </li>
+        ))}
+      </ul>
 
       {selectedFile ? (
         <div className="col-span-8 flex h-full min-w-0 flex-col items-start gap-2.5">
@@ -89,7 +165,9 @@ function FileDetailPanel({
               destructive
               size="sm"
               onClick={
-                onDeleteFile ? () => onDeleteFile(selectedFile.id) : undefined
+                onDeleteFile
+                  ? () => requestRemoval(selectedFile.id, onDeleteFile)
+                  : undefined
               }
             >
               Delete
