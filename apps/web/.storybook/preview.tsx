@@ -25,9 +25,11 @@ const preview: Preview = {
     },
 
     a11y: {
-      // 'todo' - show a11y violations in the test UI only
-      // 'error' - fail CI on a11y violations
-      // 'off' - skip a11y checks entirely
+      // The target is WCAG 2.2 AA. axe leaves the one 2.2 rule it has off by
+      // default, so it is switched on here.
+      config: { rules: [{ id: "target-size", enabled: true }] },
+      // "todo" reports violations without failing the run. Change it to "error"
+      // once the known violations in existing stories are fixed.
       test: "todo",
     },
   },

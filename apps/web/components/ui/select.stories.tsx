@@ -1,4 +1,4 @@
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { fn } from "storybook/test";
 // Replace nextjs-vite with the name of your framework
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
@@ -74,32 +74,3 @@ type Story = StoryObj<typeof meta>;
  */
 export const Default: Story = {};
 
-export const ShouldSelectOption: Story = {
-  name: "when an option is selected, should be checked",
-  tags: ["!dev", "!autodocs"],
-  play: async ({ canvasElement, step }) => {
-    const canvasBody = within(canvasElement.ownerDocument.body);
-    const select = await canvasBody.findByRole("combobox");
-
-    await step("open and select item", async () => {
-      await userEvent.click(select);
-      await userEvent.click(
-        await canvasBody.findByRole("option", { name: /banana/i })
-      );
-      await waitFor(() => {
-        expect(select).toHaveTextContent(/banana/i);
-      });
-    });
-
-    await step("verify the selected option", async () => {
-      await userEvent.click(select);
-      const options = await canvasBody.findAllByRole("option");
-      const selectedOption = options.find(
-        (option) =>
-          option.getAttribute("aria-selected") === "true" &&
-          /banana/i.test(option.textContent ?? "")
-      );
-      expect(selectedOption).toBeDefined();
-    });
-  },
-};

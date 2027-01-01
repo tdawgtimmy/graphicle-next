@@ -3,11 +3,9 @@
 import * as React from "react";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 
+import { cn } from "@/lib/utils";
 import {
   Combobox,
-  ComboboxChip,
-  ComboboxChips,
-  ComboboxChipsInput,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
@@ -15,45 +13,70 @@ import {
   ComboboxItemScent,
   ComboboxItemScentLabel,
   ComboboxList,
-  ComboboxValue,
   useComboboxAnchor,
 } from "@/components/ui/combobox";
+import { InputGroupAddon } from "@/components/ui/input-group";
 import {
+  emptyText,
+  RESET,
+  ScentedField,
+  type Reset,
+  type ScentedFilterProps,
+} from "@/components/ui/scented/scented-field";
+import { selectedValues } from "@/components/ui/scented/selection";
+import {
+  bindItemLabel,
   useScentedItems,
-  type ScentScaleFactory,
 } from "@/components/ui/scented/use-scented-items";
+import { useSelection } from "@/components/ui/scented/use-selection";
 
-interface ScentedComboboxProps<
-  Value,
-  Multiple extends boolean | undefined = false,
-> extends Omit<ComboboxPrimitive.Root.Props<Value, Multiple>, "items"> {
-  items: readonly Value[];
-  getItemScent: (item: Value) => number;
-  getItemLabel?: (item: Value) => React.ReactNode;
-  scale?: ScentScaleFactory;
-  /** Whether to order items by scent, highest first. @default true */
-  orderByScent?: boolean;
-  /** Whether to show the raw scent value next to each item's label. @default false */
-  showScentLabel?: boolean;
-  placeholder?: string;
-  emptyMessage?: React.ReactNode;
-  className?: string;
+/** Single selection. For multiple selection, use `ScentedMultiSelect`. */
+interface ScentedComboboxProps<Value>
+  extends
+    ScentedFilterProps<Value>,
+    Omit<
+      ComboboxPrimitive.Root.Props<unknown>,
+      | keyof ScentedFilterProps<Value>
+      | "children"
+      | "multiple"
+      | "filter"
+      | "filteredItems"
+      | "itemToStringLabel"
+      | "itemToStringValue"
+      | "isItemEqualToValue"
+      | "onItemHighlighted"
+    > {
+  /** Shown when the typed search matches nothing. */
+  noResultsMessage?: React.ReactNode;
 }
 
-function ScentedCombobox<Value, Multiple extends boolean | undefined = false>({
+function ScentedCombobox<Value>({
+  label,
+  labelPosition = "inline",
   items,
   getItemScent,
   getItemLabel = (item) => String(item),
   scale,
   orderByScent = true,
-  showScentLabel = false,
-  placeholder,
-  emptyMessage = "No results found.",
+  showCounts = true,
+  value,
+  defaultValue,
+  onValueChange,
+  noResultsMessage = "No results found.",
+  disabled,
   className,
-  multiple,
   ...props
-}: ScentedComboboxProps<Value, Multiple>) {
+}: ScentedComboboxProps<Value>) {
+  const id = React.useId();
+  const labelId = `${id}-label`;
   const anchorRef = useComboboxAnchor();
+
+  const [selection, commit] = useSelection({
+    value,
+    defaultValue,
+    onValueChange,
+  });
+  const selected = selectedValues(selection).at(0);
 
   const { orderedItems, scentByItem } = useScentedItems(
     items,
@@ -61,55 +84,85 @@ function ScentedCombobox<Value, Multiple extends boolean | undefined = false>({
     scale,
     orderByScent
   );
+  const labelOf = bindItemLabel(getItemLabel, items, scentByItem);
+  const options = React.useMemo<(Value | Reset)[]>(
+    () => [RESET, ...orderedItems],
+    [orderedItems]
+  );
 
   return (
-    <Combobox items={orderedItems} multiple={multiple} {...props}>
-      {multiple ? (
+    <ScentedField
+      label={label}
+      labelPosition={labelPosition}
+      labelId={labelId}
+      controlId={id}
+    >
+      <Combobox<Value | Reset>
+        {...props}
+        items={options}
+        disabled={disabled}
+        value={selection.type === "all" ? RESET : (selected ?? null)}
+        // An empty label keeps the input blank, so the placeholder shows, and
+        // drops the reset row from search results.
+        itemToStringLabel={(item) => (item === RESET ? "" : labelOf(item))}
+        onValueChange={(next) =>
+          commit(
+            next === RESET || next === null
+              ? { type: "all" }
+              : { type: "only", values: [next as Value] }
+          )
+        }
+      >
         <div ref={anchorRef}>
-          <ComboboxChips className={className}>
-            <ComboboxValue>
-              {(value: Value[]) => (
-                <>
-                  {value.map((item, index) => (
-                    <ComboboxChip key={index}>
-                      {getItemLabel(item)}
-                    </ComboboxChip>
-                  ))}
-                  <ComboboxChipsInput
-                    placeholder={value.length > 0 ? undefined : placeholder}
-                  />
-                </>
-              )}
-            </ComboboxValue>
-          </ComboboxChips>
+          <ComboboxInput
+            id={id}
+            disabled={disabled}
+            placeholder={emptyText(selection)}
+            triggerLabel={`Show ${label} options`}
+            className={cn(
+              "w-56 [&_input]:placeholder:text-foreground",
+              className
+            )}
+          >
+            {labelPosition === "inline" && (
+              <InputGroupAddon>
+                <label id={labelId} htmlFor={id}>
+                  {label}:
+                </label>
+              </InputGroupAddon>
+            )}
+          </ComboboxInput>
         </div>
-      ) : (
-        <ComboboxInput placeholder={placeholder} className={className} />
-      )}
-      <ComboboxContent anchor={multiple ? anchorRef : undefined}>
-        <ComboboxEmpty>{emptyMessage}</ComboboxEmpty>
-        <ComboboxList>
-          {(item: Value, index: number) => {
-            const entry = scentByItem.get(item);
-            return (
-              <ComboboxItem key={index} value={item}>
-                <span className="flex items-center gap-1">
-                  {getItemLabel(item)}
-                  {showScentLabel && (
-                    <ComboboxItemScentLabel>
-                      ({(entry?.scent ?? 0).toLocaleString()})
+        <ComboboxContent anchor={anchorRef}>
+          <ComboboxEmpty>{noResultsMessage}</ComboboxEmpty>
+          <ComboboxList>
+            {(item: Value | Reset, index: number) => {
+              if (item === RESET) {
+                return (
+                  <ComboboxItem key="reset" value={item}>
+                    All
+                  </ComboboxItem>
+                );
+              }
+              const entry = scentByItem.get(item);
+              return (
+                <ComboboxItem key={index} value={item}>
+                  <span className="flex-1 truncate">{labelOf(item)}</span>
+                  {showCounts && (
+                    <ComboboxItemScentLabel className="tabular-nums">
+                      {(entry?.scent ?? 0).toLocaleString()}
                     </ComboboxItemScentLabel>
                   )}
-                </span>
-                <ComboboxItemScent ratio={entry?.ratio ?? 0} />
-              </ComboboxItem>
-            );
-          }}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
+                  <ComboboxItemScent ratio={entry?.ratio ?? 0} />
+                </ComboboxItem>
+              );
+            }}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </ScentedField>
   );
 }
 
 export { ScentedCombobox };
-export type { ScentedComboboxProps, ScentScaleFactory };
+export type { ScentedComboboxProps };

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { ScentedSelect } from "@/components/ui/scented/scented-select";
 
@@ -17,19 +18,27 @@ const produce: Produce[] = [
   { label: "Broccoli", count: 210 },
   { label: "Carrot", count: 90 },
 ];
+const [, banana] = produce;
 
 /**
- * A select where each item shows an embedded "scent" bar scaled to a count.
+ * A single-selection filter where each option shows its count and a "scent" bar.
  */
 const meta: Meta<typeof ScentedSelect<Produce>> = {
   title: "ui/scented/ScentedSelect",
   component: ScentedSelect,
   tags: ["autodocs"],
   args: {
+    label: "Produce",
     items: produce,
     getItemScent: (item: Produce) => item.count,
     getItemLabel: (item: Produce) => item.label,
-    placeholder: "Select produce",
+    onValueChange: fn(),
+  },
+  argTypes: {
+    labelPosition: {
+      control: "inline-radio",
+      options: ["inline", "above", "left"],
+    },
   },
   parameters: {
     layout: "centered",
@@ -42,25 +51,72 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+export const LabelAbove: Story = {
+  name: 'labelPosition: "above"',
+  args: { labelPosition: "above" },
+};
+
+export const LabelLeft: Story = {
+  name: 'labelPosition: "left"',
+  args: { labelPosition: "left" },
+};
+
+export const WithoutCounts: Story = {
+  name: "showCounts: false",
+  args: { showCounts: false },
+};
+
 export const OrderedByInsertion: Story = {
   name: "orderByScent: false (insertion order)",
-  args: {
-    orderByScent: false,
+  args: { orderByScent: false },
+};
+
+/** The list is portalled, so queries go through the document body. */
+function setup(canvasElement: HTMLElement) {
+  const body = within(canvasElement.ownerDocument.body);
+  const control = () => body.getByRole("combobox", { name: /produce/i });
+  return {
+    control,
+    pick: async (name: RegExp) => {
+      await userEvent.click(control());
+      await userEvent.click(await body.findByRole("option", { name }));
+      await waitFor(() =>
+        expect(body.queryByRole("listbox")).not.toBeInTheDocument()
+      );
+    },
+  };
+}
+
+export const SelectsAndResets: Story = {
+  name: 'when "All" is picked, should report all again',
+  play: async ({ args, canvasElement }) => {
+    const { control, pick } = setup(canvasElement);
+    await expect(control()).toHaveTextContent("All");
+
+    await pick(/banana/i);
+    await expect(args.onValueChange).toHaveBeenLastCalledWith({
+      type: "only",
+      values: [banana],
+    });
+    await expect(control()).toHaveTextContent("Banana");
+
+    await pick(/^all$/i);
+    await expect(args.onValueChange).toHaveBeenLastCalledWith({
+      type: "all",
+    });
+    await expect(control()).toHaveTextContent("All");
   },
 };
 
-export const WithScentLabel: Story = {
-  name: "showScentLabel: true",
+export const StartsWithNothing: Story = {
+  name: 'when nothing is selected, should read "None" until "All" is picked',
   args: {
-    showScentLabel: true,
-    defaultValue: produce[1],
+    defaultValue: { type: "only", values: [] },
   },
-};
-
-export const Multiple: StoryObj<Meta<typeof ScentedSelect<Produce, true>>> = {
-  args: {
-    multiple: true,
-    defaultValue: [],
-    placeholder: "Select produce",
+  play: async ({ args, canvasElement }) => {
+    const { control, pick } = setup(canvasElement);
+    await expect(control()).toHaveTextContent("None");
+    await pick(/^all$/i);
+    await expect(args.onValueChange).toHaveBeenCalledWith({ type: "all" });
   },
 };

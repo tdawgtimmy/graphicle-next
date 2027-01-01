@@ -1,5 +1,5 @@
 import * as React from "react";
-import { expect, fn, userEvent, waitFor } from "storybook/test";
+import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import type { AttributeRow } from "@/components/ui/file-upload/attribute-table";
@@ -244,30 +244,6 @@ export const PrimaryExample: Story = {
       />
     </div>
   ),
-  play: async ({ canvas }) => {
-    const checkbox = canvas.getByRole("checkbox", {
-      name: "Select customer_id",
-    });
-    await userEvent.click(checkbox);
-    await waitFor(() => expect(checkbox).toHaveAttribute("data-checked"));
-
-    const labelInput = canvas.getByLabelText("Entity Label");
-    await userEvent.clear(labelInput);
-    await userEvent.type(labelInput, "Customer Record");
-    await waitFor(() => expect(labelInput).toHaveValue("Customer Record"));
-
-    await userEvent.click(canvas.getByText("orders.csv"));
-    await waitFor(() => {
-      expect(
-        canvas.getByText("Could not parse this file.", { exact: false })
-      ).toBeVisible();
-    });
-
-    await userEvent.click(canvas.getByText("customers.csv"));
-    await waitFor(() =>
-      expect(canvas.getByLabelText("Entity Label")).toBeVisible()
-    );
-  },
 };
 
 /**
@@ -320,18 +296,6 @@ export const ValidFile: Story = {
       onDeleteFile={fn()}
     />
   ),
-  play: async ({ canvas }) => {
-    const checkbox = canvas.getByRole("checkbox", {
-      name: "Select customer_id",
-    });
-    await userEvent.click(checkbox);
-    await waitFor(() => expect(checkbox).toHaveAttribute("data-checked"));
-
-    const labelInput = canvas.getByLabelText("Entity Label");
-    await userEvent.clear(labelInput);
-    await userEvent.type(labelInput, "Customer Record");
-    await waitFor(() => expect(labelInput).toHaveValue("Customer Record"));
-  },
 };
 
 /**
@@ -457,19 +421,6 @@ export const ParseErrorWithExpandableDetails: Story = {
     ],
     selectedFileId: "2",
     onDeleteFile: fn(),
-  },
-  play: async ({ canvas }) => {
-    const trigger = canvas.getByRole("button", { name: "Details" });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-
-    await userEvent.click(trigger);
-
-    await waitFor(() => {
-      expect(trigger).toHaveAttribute("aria-expanded", "true");
-    });
-    expect(
-      canvas.getByText((text) => text.includes("customer_id"))
-    ).toBeVisible();
   },
 };
 

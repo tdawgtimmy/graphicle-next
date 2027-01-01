@@ -78,6 +78,18 @@ nx run @graphicle/shared-types:build
 
 `libs/shared-types/src/api.d.ts` is generated but committed, so the web app builds without a Python toolchain. `nx run @graphicle/shared-types:check-current` fails CI if it drifts from the API.
 
+## AI-assisted development
+
+This project is built with help from AI coding tools, mainly [Claude Code](https://claude.com/claude-code). They support implementation, refactoring, tests and documentation.
+
+I remain responsible for the work:
+
+- **Architecture and design:** structural, interaction and visual design decisions are made by a human.
+- **Code review:** AI-generated changes are reviewed before they are merged.
+- **Validation:** behaviour is checked with linting, type checks, tests and hands-on use. AI output is not assumed to be correct.
+
+Substantive AI contributions are disclosed in pull request descriptions, following the guidelines in [AGENTS.md](AGENTS.md#ai-disclosure-in-pull-requests).
+
 ## Deployment
 
 `render.yaml` defines a two-service [Render](https://render.com) blueprint: a public Next.js web service and a private FastAPI service reachable only through the web app's proxy. Both build from the repo root so each Dockerfile can reach files outside its own app directory (the workspace lockfile, `uv.lock`).

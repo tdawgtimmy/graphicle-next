@@ -1,0 +1,151 @@
+import {
+  Canvas,
+  Controls,
+  Description,
+  Meta,
+  Primary,
+} from "@storybook/addon-docs/blocks";
+
+import * as ScentedMultiSelectStories from "./scented-multiselect.stories";
+
+<Meta of={ScentedMultiSelectStories} />
+
+# ScentedMultiSelect
+
+<Description of={ScentedMultiSelectStories} />
+
+Open the filter, untick a few options, and press **Apply** to persist the changes.
+
+<Primary />
+
+<Controls />
+
+## Usage guidelines
+
+### When to use
+
+Use it when people filter by several values of one attribute, and the counts help them decide which.
+
+### When not to use
+
+For a single choice, use `ScentedSelect` or `ScentedCombobox`.
+
+### How to use
+
+- **Changes take effect on Apply.**
+  Applying on every option selection would trigger linked transitions, such as on the canvas, too rapidly.
+- **Closing any other way discards the draft**, whether by Escape, a click outside, or the trigger.
+- **Pass every option in `items`**, including those that other filters have emptied.
+  This provides consistency to users when crossfiltering is applied.
+  See the example below.
+
+### Filtering your data
+
+Hold the selection in state, and filter with `matchesSelection`.
+
+```tsx
+// Every option, defined outside the component.
+// Options are compared by identity, so do not recreate them on each render.
+const professions = ["Nurse", "Pediatrician", "Surgeon"];
+
+// `people` has every other filter applied, but not this one.
+function ProfessionFilter({ people }: { people: Person[] }) {
+  const [selection, setSelection] = React.useState<Selection<string>>({
+    type: "all",
+  });
+  const matching = people.filter((person) =>
+    matchesSelection(selection, person.profession)
+  );
+
+  // Count in one pass, then look each option up.
+  const counts = React.useMemo(() => {
+    const result = new Map<string, number>();
+    for (const { profession } of people) {
+      result.set(profession, (result.get(profession) ?? 0) + 1);
+    }
+    return result;
+  }, [people]);
+  const getItemScent = React.useCallback(
+    (profession: string) => counts.get(profession) ?? 0,
+    [counts]
+  );
+
+  return (
+    <>
+      <ScentedMultiSelect
+        label="Profession"
+        items={professions}
+        getItemScent={getItemScent}
+        value={selection}
+        onValueChange={setSelection}
+      />
+      <PeopleList people={matching} />
+    </>
+  );
+}
+```
+
+- **The value is `{ type: "all" }` or `{ type: "only", values }`.**
+  An empty list means nothing matches.
+- **Count before this filter is applied.**
+  Otherwise every unticked option drops to 0 and is disabled.
+- **`onValueChange` fires only on Apply**, and only when the new selection filters differently.
+
+If nothing else needs the selection, leave out `value` and listen with `onValueChange`.
+
+### Gotcha: count your data once
+
+Avoid filtering or looping over your data inside `getItemScent`.
+It runs for every option, so the work grows with the number of options times the number of rows.
+Count the rows in one pass, as in the example above, and have `getItemScent` look up the result.
+
+Keep `getItemScent` the same function between renders, with `useCallback` or by defining it outside the component.
+The component recalculates every score when it receives a new function, even if the data has not changed.
+The same applies to `scale`.
+
+## Examples
+
+### Narrowing to one option using _Only_
+
+Point at an option and press **Only** to clear all other options. Don't forget to press **Apply** to keep the change.
+
+<Canvas of={ScentedMultiSelectStories.NarrowingToOneOption} />
+
+### Options emptied by other filters
+
+Pass every option into `items`, even when those may have been zeroed out by other filters.
+This is a cue that filtering has occurred elsewhere in the interface and hints at what is being affected.
+It also helps users build a mental model of what will happen when those options are no longer filtered out.
+
+In this example, Banana and Carrot have a count of 0 and sit at the bottom of the list disabled.
+This behavior occurs when `0` is returned from `getItemScent`.
+
+<Canvas of={ScentedMultiSelectStories.OptionsEmptiedByOtherFilters} />
+
+### Without search
+
+Set `searchable` to `false` to leave out the search box.
+Decide this per filter rather than from the current number of options, so that the search box does not come and go as other filters change.
+
+<Canvas of={ScentedMultiSelectStories.WithoutSearch} />
+
+### Placing the label
+
+The label sits inside the trigger by default.
+Use `labelPosition` to put it above or to the left of the control when your layout calls for it.
+
+<Canvas of={ScentedMultiSelectStories.PlacingTheLabel} />
+
+## Keyboard
+
+The keys follow `ScentedSelect` and `ScentedCombobox`, so the three filters feel alike.
+
+| Keys                      | Action                                               |
+| ------------------------- | ---------------------------------------------------- |
+| Enter, Space, Up, or Down | Open the list                                        |
+| Up, Down, Home, and End   | Move between options, including "All"                |
+| Right and Left            | Reach an option's "Only" button, and return          |
+| Space or Enter            | Tick or untick an option                             |
+| Tab                       | Move between the search box, the list, and **Apply** |
+| Cmd or Ctrl with Enter    | Apply                                                |
+| Escape                    | Close and discard                                    |

@@ -7,10 +7,21 @@ import {
   type ScentScaleFactory,
 } from "@/components/ui/scented/scent-scale";
 
-export { defaultScentScale } from "@/components/ui/scented/scent-scale";
 export type { ScentScaleFactory } from "@/components/ui/scented/scent-scale";
 
+/**
+ * A per-item callback, with the signature of an array iteration callback.
+ * `index` and `array` refer to the items as passed in, not as ordered or filtered.
+ */
+export type ItemCallback<Value, Result> = (
+  item: Value,
+  index: number,
+  array: readonly Value[]
+) => Result;
+
 export interface ScentEntry {
+  /** The item's position in the items as passed in. */
+  index: number;
   scent: number;
   ratio: number;
 }
@@ -22,7 +33,7 @@ export interface ScentEntry {
  */
 export function useScentedItems<Value>(
   items: readonly Value[],
-  getItemScent: (item: Value) => number,
+  getItemScent: ItemCallback<Value, number>,
   scale?: ScentScaleFactory,
   orderByScent = true
 ) {
@@ -33,7 +44,7 @@ export function useScentedItems<Value>(
     const scentByItem = new Map<Value, ScentEntry>();
     items.forEach((item, i) => {
       const scent = scents[i];
-      scentByItem.set(item, { scent, ratio: toRatio(scent) });
+      scentByItem.set(item, { index: i, scent, ratio: toRatio(scent) });
     });
 
     const orderedItems = orderByScent
@@ -44,4 +55,17 @@ export function useScentedItems<Value>(
 
     return { orderedItems, scentByItem };
   }, [items, getItemScent, scale, orderByScent]);
+}
+
+/**
+ * Binds `getItemLabel` to `items`, so that a label can be asked for by item alone, in any order.
+ * A selected value that is missing from `items` gets an index of -1, as from `indexOf`.
+ */
+export function bindItemLabel<Value>(
+  getItemLabel: ItemCallback<Value, string>,
+  items: readonly Value[],
+  scentByItem: ReadonlyMap<Value, ScentEntry>
+) {
+  return (item: Value) =>
+    getItemLabel(item, scentByItem.get(item)?.index ?? -1, items);
 }
