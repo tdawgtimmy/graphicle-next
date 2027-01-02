@@ -301,3 +301,17 @@ just a handful of files, so keep Tab and add Up and Down.
 
 **What it led to:** an unchanged Tab order, with Up and Down also moving from
 file to file, and no grid roles.
+
+## 2027-01-01: Document what a variant adds
+
+**Context:** rewriting the stories for `ScentedSelect` and `ScentedCombobox`.
+
+**Learning:** select and combobox are well-known UI components, so the
+documentation only needs to focus on what the scented versions add.
+
+**What it led to:** docs pages about counts, bars, ordering, the "All" row, the
+value, and label placement, with behavior checks moved to test stories.
+Later, on reading the result: an opening description should not read like a list
+of unrelated implementation details. Keeping the pages simple means referring to
+the implementation guidance on the `ScentedMultiSelect` page, such as "Filtering
+your data". This led to openings that say what each filter is for, with a link.

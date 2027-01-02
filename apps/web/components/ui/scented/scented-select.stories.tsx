@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { fn } from "storybook/test";
 
 import { ScentedSelect } from "@/components/ui/scented/scented-select";
 
@@ -18,12 +18,18 @@ const produce: Produce[] = [
   { label: "Broccoli", count: 210 },
   { label: "Carrot", count: 90 },
 ];
-const [, banana] = produce;
 
 /**
- * A single-selection filter where each option shows its count and a "scent" bar.
+ * `ScentedSelect` is a filter for choosing one option from a list.
+ * Each option shows a bar and count of items falling into that category as the "scent".
+ * The intent is to provide hints about proportions within the dataset and the impact of filtering by each selection.
+ *
+ * To connect it to your data, follow [Filtering your data](?path=/docs/ui-scented-scentedmultiselect--docs#filtering-your-data) on the `ScentedMultiSelect` page, including its advice to count your data once.
+ * The value and the counts work the same way here, except that a choice applies as soon as it is picked.
+ *
+ * For several choices, use `ScentedMultiSelect`.
  */
-const meta: Meta<typeof ScentedSelect<Produce>> = {
+const meta = {
   title: "ui/scented/ScentedSelect",
   component: ScentedSelect,
   tags: ["autodocs"],
@@ -47,76 +53,24 @@ const meta: Meta<typeof ScentedSelect<Produce>> = {
 
 export default meta;
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<Meta<typeof ScentedSelect<Produce>>>;
 
+/**
+ * Open the list to compare the options, which are ordered from the highest count to the lowest.
+ * Pick "All" to clear the filter.
+ */
 export const Default: Story = {};
 
-export const LabelAbove: Story = {
-  name: 'labelPosition: "above"',
-  args: { labelPosition: "above" },
-};
-
-export const LabelLeft: Story = {
-  name: 'labelPosition: "left"',
-  args: { labelPosition: "left" },
-};
-
-export const WithoutCounts: Story = {
-  name: "showCounts: false",
-  args: { showCounts: false },
-};
-
-export const OrderedByInsertion: Story = {
-  name: "orderByScent: false (insertion order)",
-  args: { orderByScent: false },
-};
-
-/** The list is portalled, so queries go through the document body. */
-function setup(canvasElement: HTMLElement) {
-  const body = within(canvasElement.ownerDocument.body);
-  const control = () => body.getByRole("combobox", { name: /produce/i });
-  return {
-    control,
-    pick: async (name: RegExp) => {
-      await userEvent.click(control());
-      await userEvent.click(await body.findByRole("option", { name }));
-      await waitFor(() =>
-        expect(body.queryByRole("listbox")).not.toBeInTheDocument()
-      );
-    },
-  };
-}
-
-export const SelectsAndResets: Story = {
-  name: 'when "All" is picked, should report all again',
-  play: async ({ args, canvasElement }) => {
-    const { control, pick } = setup(canvasElement);
-    await expect(control()).toHaveTextContent("All");
-
-    await pick(/banana/i);
-    await expect(args.onValueChange).toHaveBeenLastCalledWith({
-      type: "only",
-      values: [banana],
-    });
-    await expect(control()).toHaveTextContent("Banana");
-
-    await pick(/^all$/i);
-    await expect(args.onValueChange).toHaveBeenLastCalledWith({
-      type: "all",
-    });
-    await expect(control()).toHaveTextContent("All");
-  },
-};
-
-export const StartsWithNothing: Story = {
-  name: 'when nothing is selected, should read "None" until "All" is picked',
-  args: {
-    defaultValue: { type: "only", values: [] },
-  },
-  play: async ({ args, canvasElement }) => {
-    const { control, pick } = setup(canvasElement);
-    await expect(control()).toHaveTextContent("None");
-    await pick(/^all$/i);
-    await expect(args.onValueChange).toHaveBeenCalledWith({ type: "all" });
-  },
+/**
+ * The label sits inside the control by default.
+ * Use `labelPosition` to put it above or to the left of the control when your layout calls for it.
+ */
+export const PlacingTheLabel: Story = {
+  render: (args) => (
+    <div className="flex flex-col items-start gap-4">
+      <ScentedSelect {...args} labelPosition="inline" />
+      <ScentedSelect {...args} labelPosition="above" />
+      <ScentedSelect {...args} labelPosition="left" />
+    </div>
+  ),
 };
