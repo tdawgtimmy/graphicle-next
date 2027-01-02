@@ -330,3 +330,42 @@ is 0. It should be disabled, like a 0 option in the multiselect.
 Later, on keyboard focus: if the ARIA guidance is that a disabled option should
 stay focusable, then the multiselect should be changed. This led to its arrow
 keys reaching disabled options, as in Select and Combobox.
+
+## 2027-01-01: Offer a variant only if it has an advantage
+
+**Context:** label placement for a yes, no, or "All" filter shown as a row of buttons.
+
+**Learning:** there is no advantage visually or functionally to an inline label that I can think of.
+Just left and above works.
+
+**What it led to:** a mock-up with `left` and `above` only, although the other scented filters also offer `inline`.
+`inline` was later tried against the button styling.
+The row of buttons was then replaced by `ScentedBinary`, which offers `left` and `above`.
+
+## 2027-01-02: Open question: when selection may color the scent
+
+**Context:** whether a darker scent bar could show which option of a button row is chosen, against the earlier rule that scent color always reflects data, never selection state.
+
+**Learning:** the rule is already not held for `ScentedSlider`, where coloring the selection is a critical part of the visual encoding.
+It may only apply to the multiselect, because the checkbox is such a strong visual cue.
+
+**What it led to:** not yet decided.
+`ScentedBinary` darkens the selected part of its bar, to be evaluated.
+
+## 2027-01-02: Go back to what a choice needs
+
+**Context:** a row of buttons with All, Yes, and No had grown crowded with counts.
+
+**Learning:** "I wonder if we are off target."
+The original Graphicle only had something like this for binary choices, and three or more could easily warrant a select.
+
+**What it led to:** `ScentedBinary`: radio buttons over one bar split in proportion, with "Clear" instead of an "All" option.
+
+## 2027-01-02: Proportion or fill depends on the component
+
+**Context:** whether the larger bar in a vertical `ScentedBinary` should fill the width, which raised the same question for the select-style filters.
+
+**Learning:** keep vertical proportional as the default and add fill as an option.
+For this component it makes sense; leave the selects as they are.
+
+**What it led to:** a `barLength` prop on `ScentedBinary` only.
