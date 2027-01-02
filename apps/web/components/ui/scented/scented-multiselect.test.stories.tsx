@@ -454,3 +454,35 @@ export const AppliesWithModifierEnter: Story = {
     await focused(trigger);
   },
 };
+
+export const FocusesEmptiedOptions: Story = {
+  ...OptionsEmptiedByOtherFilters,
+  name: "Focuses an emptied option without changing it",
+  play: async ({ canvasElement }) => {
+    const { open, option, search, focused } = setup(canvasElement);
+    await open();
+    await focused(search);
+    await userEvent.keyboard("{ArrowDown}{End}");
+    await focused(() => option(/carrot/i));
+    await expect(option(/carrot/i)).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard(" {Enter}");
+    await expect(option(/carrot/i)).toBeChecked();
+    await userEvent.keyboard("{ArrowUp}");
+    await focused(() => option(/banana/i));
+  },
+};
+
+export const SkipsEmptiedByFirstLetter: Story = {
+  ...OptionsEmptiedByOtherFilters,
+  name: "Skips emptied options when jumping by first letter",
+  args: { ...OptionsEmptiedByOtherFilters.args, searchable: false },
+  play: async ({ canvasElement }) => {
+    const { trigger, option, all, focused } = setup(canvasElement);
+    trigger().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await focused(all);
+    // Carrot is emptied and is the only "C", so focus stays where it is.
+    await userEvent.keyboard("c");
+    await expect(all()).toHaveFocus();
+  },
+};

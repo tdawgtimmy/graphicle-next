@@ -135,3 +135,58 @@ export const SearchesOptionsOnly: Story = {
     await expect(await body.findByText("No results found.")).toBeVisible();
   },
 };
+
+// Stands in for other filters having emptied Banana and Carrot.
+const emptied: Story["args"] = {
+  getItemScent: (item: Produce) =>
+    item.label === "Banana" || item.label === "Carrot" ? 0 : item.count,
+};
+
+export const DisablesEmptiedOptions: Story = {
+  name: "Lists options scoring 0 last and disabled",
+  args: { ...emptied, orderByScent: false },
+  play: async ({ args, canvasElement }) => {
+    const { body, open } = setup(canvasElement);
+    await open();
+    const rows = body.getAllByRole("option");
+    await expect(rows.at(-2)).toHaveTextContent("Banana");
+    await expect(rows.at(-1)).toHaveTextContent("Carrot");
+    await expect(rows.at(-2)).toHaveAttribute("aria-disabled", "true");
+    await expect(rows.at(-1)).toHaveAttribute("aria-disabled", "true");
+
+    await userEvent.click(rows.at(-1)!, { pointerEventsCheck: 0 });
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};
+
+export const RefusesEmptiedByKeyboard: Story = {
+  name: "Refuses an option scoring 0 from the keyboard",
+  args: emptied,
+  play: async ({ args, canvasElement }) => {
+    const { body, open } = setup(canvasElement);
+    await open();
+    // Up from the input wraps round to the end of the list.
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    await waitFor(() =>
+      expect(body.getByRole("option", { name: /carrot/i })).toHaveAttribute(
+        "data-highlighted"
+      )
+    );
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};
+
+export const KeepsEmptiedSelection: Story = {
+  name: "Keeps a selected option that now scores 0",
+  args: { ...emptied, defaultValue: { type: "only", values: [banana] } },
+  play: async ({ args, canvasElement }) => {
+    const { body, control, open } = setup(canvasElement);
+    await expect(control()).toHaveValue("Banana");
+    await open();
+    const row = body.getByRole("option", { name: /banana/i });
+    await expect(row).toHaveAttribute("aria-selected", "true");
+    await expect(row).toHaveAttribute("aria-disabled", "true");
+    await expect(args.onValueChange).not.toHaveBeenCalled();
+  },
+};

@@ -117,7 +117,11 @@ function ScentedSelect<Value>({
             {orderedItems.map((item, index) => {
               const entry = scentByItem.get(item);
               return (
-                <SelectItem key={index} value={item}>
+                <SelectItem
+                  key={index}
+                  value={item}
+                  disabled={entry?.scent === 0}
+                >
                   <span className="flex-1 truncate">{labelOf(item)}</span>
                   {showCounts && (
                     <SelectItemScentLabel className="tabular-nums">

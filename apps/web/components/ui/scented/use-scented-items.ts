@@ -47,11 +47,17 @@ export function useScentedItems<Value>(
       scentByItem.set(item, { index: i, scent, ratio: toRatio(scent) });
     });
 
-    const orderedItems = orderByScent
+    const ranked = orderByScent
       ? [...items].sort(
           (a, b) => scentByItem.get(b)!.scent - scentByItem.get(a)!.scent
         )
       : items;
+    // Options that can't be picked go last. The sort is stable, so each group
+    // keeps the order it had.
+    const isEmptied = (item: Value) => scentByItem.get(item)!.scent === 0;
+    const orderedItems = [...ranked].sort(
+      (a, b) => Number(isEmptied(a)) - Number(isEmptied(b))
+    );
 
     return { orderedItems, scentByItem };
   }, [items, getItemScent, scale, orderByScent]);

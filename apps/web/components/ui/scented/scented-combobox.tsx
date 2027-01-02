@@ -146,7 +146,11 @@ function ScentedCombobox<Value>({
               }
               const entry = scentByItem.get(item);
               return (
-                <ComboboxItem key={index} value={item}>
+                <ComboboxItem
+                  key={index}
+                  value={item}
+                  disabled={entry?.scent === 0}
+                >
                   <span className="flex-1 truncate">{labelOf(item)}</span>
                   {showCounts && (
                     <ComboboxItemScentLabel className="tabular-nums">
