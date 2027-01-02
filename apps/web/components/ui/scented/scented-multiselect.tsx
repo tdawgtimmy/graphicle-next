@@ -55,8 +55,9 @@ const ALL = Symbol("all");
 
 /**
  * Arrow-key movement through the rows, "All" included, as in a Select: no
- * wrapping, Home and End jump to the ends, and disabled rows are skipped. Right
- * reaches a row's "Only" button and Left returns.
+ * wrapping, and Home and End jump to the ends. Disabled rows can be focused, so
+ * that they can be discovered. Right reaches a row's "Only" button and Left
+ * returns.
  *
  * `onLeaveTop` is called for Up on the first row, and `onType` for a typed
  * character, given the rows from the next one round to the current one.
@@ -70,9 +71,7 @@ function moveBetweenRows(
   if (metaKey || ctrlKey || altKey) return;
 
   const rows = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>(
-      "[role=checkbox]:not([data-disabled])"
-    )
+    event.currentTarget.querySelectorAll<HTMLElement>("[role=checkbox]")
   );
   const row = (event.target as HTMLElement).closest("[data-row]");
   const current = row?.querySelector<HTMLElement>("[role=checkbox]");
@@ -158,13 +157,8 @@ function ScentedMultiSelect<Value>({
   const labelOf = bindItemLabel(getItemLabel, items, scentByItem);
 
   const isEmptied = (item: Value) => scentByItem.get(item)?.scent === 0;
-  // A stable sort, so each group keeps the order it had.
-  const listedItems = [...orderedItems].sort(
-    (a, b) => Number(isEmptied(a)) - Number(isEmptied(b))
-  );
-
   const query = searchable ? search.trim().toLowerCase() : "";
-  const visibleItems = listedItems.filter((item) =>
+  const visibleItems = orderedItems.filter((item) =>
     labelOf(item).toLowerCase().includes(query)
   );
 
@@ -198,9 +192,7 @@ function ScentedMultiSelect<Value>({
   const allTicked = items.length > 0 && items.every((item) => draft.has(item));
 
   // Falls back to "All" when a search hides the last focused row.
-  const tabStop = visibleItems.some(
-    (item) => item === activeRow && !isEmptied(item)
-  )
+  const tabStop = visibleItems.some((item) => item === activeRow)
     ? activeRow
     : ALL;
 
@@ -210,13 +202,16 @@ function ScentedMultiSelect<Value>({
       searchRef.current?.focus();
       return;
     }
+    // Jumping by letter passes over disabled rows, as a Select does.
     following
-      .find((row) =>
-        row
-          .closest("[data-row]")
-          ?.getAttribute("data-row")
-          ?.toLowerCase()
-          .startsWith(character.toLowerCase())
+      .find(
+        (row) =>
+          row.getAttribute("aria-disabled") !== "true" &&
+          row
+            .closest("[data-row]")
+            ?.getAttribute("data-row")
+            ?.toLowerCase()
+            .startsWith(character.toLowerCase())
       )
       ?.focus();
   }
@@ -239,7 +234,7 @@ function ScentedMultiSelect<Value>({
   }
 
   // In the order the rows are listed, so the trigger names the first ticked one.
-  const summary = inOrderOf(listedItems, new Set(applied));
+  const summary = inOrderOf(orderedItems, new Set(applied));
 
   return (
     <ScentedField
@@ -384,7 +379,10 @@ function ScentedMultiSelect<Value>({
                           labels and bars line up across the three. */}
                         <Checkbox
                           checked={checked}
-                          disabled={emptied}
+                          // Not `disabled`, which would take it out of reach
+                          // of the keyboard.
+                          readOnly={emptied}
+                          aria-disabled={emptied || undefined}
                           onCheckedChange={() => toggle(item)}
                           tabIndex={tabStop === item ? 0 : -1}
                           onFocus={() => setActiveRow(() => item)}

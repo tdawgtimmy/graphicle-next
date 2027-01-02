@@ -315,7 +315,8 @@ The multiselect behaves like Select and Combobox:
 The list is a single tab stop, so Tab goes search, list, Apply however long the
 list is. Focus starts in the search box, as in the Combobox, or on "All" without
 one, as in the Select. Typing on a row moves to the search box; without one it
-jumps by first letter. Disabled options are skipped.
+jumps by first letter, passing over disabled options. Arrow keys reach disabled
+options (see "An option scoring 0 cannot be picked").
 
 "All" sits inside the scrolling area, pinned to its top. With it outside, the
 area held nothing Tab could reach whenever "All" was the tab stop
@@ -364,3 +365,19 @@ Arrow keys stay within the options; Down on the last one does nothing.
 Up from "All" does reach the search box. That is not the same case: the search
 box and the list work together to choose options, while Apply commits them.
 Crossing into it should take a deliberate key.
+
+## An option scoring 0 cannot be picked
+
+**Date:** 2027-01-01
+
+`ScentedSelect` and `ScentedCombobox` now treat a 0 option as the multiselect
+does: listed last, even when `orderByScent` is off, and disabled. One that was
+already selected stays selected. "All" or another option replaces it.
+
+Before this, both let someone pick an option that would match nothing.
+
+The arrow keys reach a disabled option in all three filters, and it cannot be
+changed from there. Select and Combobox do this by Base UI's default, and the
+multiselect was changed to match. The
+[ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+advise that listbox options stay focusable when they need to be discoverable.

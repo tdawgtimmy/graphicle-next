@@ -315,3 +315,18 @@ Later, on reading the result: an opening description should not read like a list
 of unrelated implementation details. Keeping the pages simple means referring to
 the implementation guidance on the `ScentedMultiSelect` page, such as "Filtering
 your data". This led to openings that say what each filter is for, with a link.
+
+## 2027-01-01: An empty option can stay selected but not be picked
+
+**Context:** `ScentedSelect` and `ScentedCombobox` allowed picking an option
+with a count of 0.
+
+**Learning:** that is a behavioral bug. An option that was selected and is now 0
+can remain selected, but the user shouldn't be able to select something that
+is 0. It should be disabled, like a 0 option in the multiselect.
+
+**What it led to:** all three scented filters list a 0 option last and disabled.
+
+Later, on keyboard focus: if the ARIA guidance is that a disabled option should
+stay focusable, then the multiselect should be changed. This led to its arrow
+keys reaching disabled options, as in Select and Combobox.

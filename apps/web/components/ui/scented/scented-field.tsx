@@ -21,6 +21,7 @@ interface ScentedFilterProps<Value> {
   /**
    * The count shown for an option, which also sets the length of its bar.
    * Called like an array's `map` callback, over `items`.
+   * An option scoring 0 is listed last and disabled, and stays selected if it already was.
    */
   getItemScent: ItemCallback<Value, number>;
   /**
