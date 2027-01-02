@@ -381,3 +381,20 @@ changed from there. Select and Combobox do this by Base UI's default, and the
 multiselect was changed to match. The
 [ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
 advise that listbox options stay focusable when they need to be discoverable.
+
+## Two options get their own control
+
+**Date:** 2027-01-02
+
+`ScentedBinary` filters on an attribute with two options, as the original Graphicle did.
+Three or more options can use a select.
+
+- **Horizontal by default:** radio buttons in equal columns over one bar, split in proportion.
+  The gap marks the boundary, so the two parts need no different shades.
+- **Vertical:** a radio group with a bar under each option.
+  Bars are proportional by default, and `barLength="fill"` gives the larger one the full width.
+  The select-style filters are unchanged.
+- **Neither checked means no filter.**
+  "Clear" goes back to that, in the style of the multiselect's "Only".
+- **The selected part of the bar is dark** (being evaluated).
+  This departs from "scent color always reflects data, never selection state".

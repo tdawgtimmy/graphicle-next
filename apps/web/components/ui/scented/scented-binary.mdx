@@ -1,0 +1,95 @@
+import {
+  Canvas,
+  Controls,
+  Description,
+  Meta,
+  Primary,
+} from "@storybook/addon-docs/blocks";
+
+import * as ScentedBinaryStories from "./scented-binary.stories";
+
+<Meta of={ScentedBinaryStories} />
+
+# ScentedBinary
+
+<Description of={ScentedBinaryStories} />
+
+Pick **Yes** or **No**, and watch its part of the bar darken.
+Press **Clear** to remove the filter.
+
+<Primary />
+
+<Controls />
+
+## Usage guidelines
+
+### When to use
+
+Use it to filter on an attribute with exactly two options.
+
+### When not to use
+
+For three or more options, use `ScentedSelect`.
+
+### How to use
+
+- **A choice applies as soon as it is picked.**
+- **Neither option checked means no filter.**
+- **"No" means known to be false.**
+  A record with no value matches neither, so the counts may not add up to the total.
+- **Count before this filter is applied.**
+  Otherwise picking "Yes" drops "No" to 0 and disables it.
+
+The value and the counts work as on the other scented filters, so follow [Filtering your data](?path=/docs/ui-scented-scentedmultiselect--docs#filtering-your-data) on the `ScentedMultiSelect` page.
+
+## Examples
+
+### A selection
+
+The selected option's part of the bar is dark and **Clear** appears.
+Clicking **Clear** will remove the selection.
+
+<Canvas of={ScentedBinaryStories.Selected} />
+
+### Vertical
+
+Set `orientation` to `vertical` to stack the options, each over its own bar.
+Each bar remains that option's share relative to the total.
+
+<Canvas of={ScentedBinaryStories.Vertical} />
+
+### Filling the width
+
+Set `barLength` to `fill` to give the larger option the full width.
+This makes the smaller bar longer and easier to compare, but the comparison is no longer share relative to the total.
+
+<Canvas of={ScentedBinaryStories.VerticalFill} />
+
+### Without counts
+
+Set `showCounts` to `false` when the quick visual comparison of proportionality matters more than the numbers.
+Good for dense lists of filters or when visual scanning is the priority.
+
+<Canvas of={ScentedBinaryStories.WithoutCounts} />
+
+### Option emptied by other filters
+
+An option with a count of 0 is disabled, and has no part of the bar.
+If it was already selected, it stays selected so users do not lose track of the state it was in prior to cross-filtering.
+
+<Canvas of={ScentedBinaryStories.OptionEmptiedByOtherFilters} />
+
+### Label on the left
+
+The label sits above the options by default.
+Set `labelPosition` to `left` when your layout calls for it.
+
+<Canvas of={ScentedBinaryStories.LabelOnTheLeft} />
+
+## Keyboard
+
+| Keys       | Action                              |
+| ---------- | ----------------------------------- |
+| Tab        | Move between the options and Clear  |
+| Arrow keys | Move between the options and select |
+| Space      | Select the focused option           |
